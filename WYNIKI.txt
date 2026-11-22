@@ -1,0 +1,160 @@
+Lista 4 - wyniki
+
+Sydoruk Denys, 2 rok, grupa 2
+
+Wszystko uruchamiane w Release. Wszystkie liczby z uruchomien sa w Dodatku na koncu.
+
+- Zadanie 1
+
+Czas dla N = 8 (5 uruchomien): 82, 82, 77, 77, 78 ms, srednio 79,2 ms.
+
+Kolejnosc konczenia watkow w kolejnych uruchomieniach jest w Dodatku.
+
+Za kazdym razem kolejnosc jest inna. O tym, ktory watek dostaje procesor i kiedy, decyduje planista systemu operacyjnego (aka Windows), a nie program. Zalezy to od tego, co jeszcze robi komputer, wiec kazde uruchomienie wyglada troche inaczej.
+
+"IsBackground = true" i bez "Join" - Main konczy sie od razu, a watki tla sa zabijane razem z procesem. Widac tylko kilka pierwszych linii, zaden watek nie dochodzi do KONIEC. W projekcie tak nie wolno, bo watek moze zostac przerwany w polowie pracy (np. auto na srodku przejazdu, niedokonczony zapis).
+
+- Zadanie 2
+
+8 watkow po 1 000 000 inkrementacji, oczekiwany wynik 8 000 000.
+Bez synchronizacji wychodzi srednio ok. 1,8 mln, z "lock" i z "Interlocked" zawsze 8 000 000. Czasy w Dodatku.
+
+Kod IL dla "licznik++":
+
+1. odczyt licznika
+2. dodaj 1
+3. zapis licznika
+
+"licznik++" to trzy kroki: odczyt, dodanie, zapis. Drugi watek moze wejsc pomiedzy odczyt, a zapis. Wtedy oba odczytaja ta sama wartosc, oba zapisza wartosc + 1 i jedna inkrementacja ginie.
+
+"Interlocked" to jedna instrukcja procesora, ktora robi wszystko naraz, dlatego jest szybsza. "lock" jest wolniejszy, bo zakladanie i zwalnianie blokady kosztuje. Ale w projekcie "lock" bedzie potrzebny czesciej, bo "Interlocked" dziala tylko na jednej zmiennej, a my czesto musimy zmienic kilka rzeczy naraz (np. pozycje auta i stan odcinka).
+
+- Zadanie 3
+
+20 odcinkow, 10 aut startujacych co 20 ms, kazde auto jedzie po kolei od 0 do 19. Uzywam "Monitor.Enter" i "Monitor.Exit", bo "lock" nie pozwala oddac blokad w innej kolejnosci niz byly wziete.
+
+Wersja dobra (reka za reka): najpierw zajmuje nastepny odcinek, potem zwalniam ten, na ktorym bylem. Naruszen: 0.
+
+Wersja zla: najpierw zwalniam, potem zajmuje nastepny. Naruszen: 102.
+
+Watek kontrolny czyta wszystkie pozycje w "lock (stan)", czyli tym samym zamku, ktorego uzywaja auta przy zmianie pozycji. Dzieki temu widzi caly stan z jednej chwili, a nie polowe starej i polowe nowej zmiany, wiec nie zglasza falszywych naruszen.
+
+Jesli auto najpierw zwolni biezacy odcinek, to przez chwile nie trzyma zadnego. Wtedy auto za nim moze wjechac na ten sam odcinek i licznik naruszen to pokazuje.
+
+- Zadanie 4
+
+Wjazdy N, E, S, W. Kazde auto bierze swoj wjazd i nastepny, z "Thread.Sleep(50)" pomiedzy.
+
+Zakleszczenie: kazde auto trzyma jeden wjazd i czeka na wjazd nastepnego auta - zamkniete kolo. Straznik po 2 s bez postepu wypisuje, kto co trzyma i na co czeka (wypis w Dodatku).
+
+Poprawka 1, kolejnosc: kazde auto najpierw bierze wjazd o mniejszym numerze. Nie da sie zrobic kola, wiec nie ma zakleszczenia. Lamiemy warunek Coffmana "czekanie cykliczne".
+
+Poprawka 2, "Monitor.TryEnter" z limitem 100 ms: jak nie uda sie wziac drugiego wjazdu, auto oddaje pierwszy i probuje od nowa. Nowy problem to livelock - auta moga caly czas brac i oddawac wjazdy w tym samym rytmie i nikt nie przejedzie. Pomaga losowa przerwa po wycofaniu (10-50 ms), wtedy auta rozjezdzaja sie w czasie.
+
+Tak samo jak u filozofow z paleczkami z wykladu.
+
+- Zadanie 5
+
+16 watkow, 5 s pauzy, trzy sposoby czekania:
+
+A - "while (pauza) { }" - watek caly czas kreci sie w petli. Zjada caly procesor (16 watkow x 5 s = ok. 80 000 ms CPU), ale reaguje najszybciej.
+B - "while (pauza) Thread.Sleep(1);" - watek spi i co chwile sprawdza. Prawie nie zuzywa CPU, ale reaguje wolniej, bo moze akurat spac.
+C - "Monitor.Wait" i "PulseAll" - watek spi, dopoki ktos go nie obudzi. Nie zuzywa CPU i reaguje szybko.
+
+A bez "volatile": zaden watek nie zauwazyl wznowienia (0 / 16), petla krecila sie dalej. W Release kompilator widzi, ze w pustej petli nikt nie zmienia "pauza", wiec czyta ja raz i potem juz nie patrzy do pamieci. "volatile" kaze za kazdym razem czytac z pamieci.
+
+C z "if" zamiast "while": u mnie zadzialalo, ale to przypadek. Po obudzeniu watek nie sprawdza drugi raz warunku. Jak zostanie obudzony bez powodu albo pauza znowu sie wlaczy, to bedzie pracowal mimo pauzy. Dlatego "Monitor.Wait" zawsze w "while".
+
+- Zadanie 6
+
+"ZegarSymulacji": przy kazdej zmianie mnoznika i przy pauzie najpierw doliczam czas, ktory juz minal, starym mnoznikiem ("Zbierz()"), a dopiero potem zmieniam mnoznik albo pauze. Wszystko pod jednym "lock", wiec nikt nie zobaczy polowy zmiany.
+
+Test: 8 watkow przez 10 s czyta "Teraz", glowny watek co 300 ms losuje mnoznik 1..20 i czasem pauzuje. Czas ani razu sie nie cofnal (0 naruszen).
+
+- Zadanie 7*
+
+Rondo z 5 segmentami, 10 aut, kazde auto losuje start i zajmuje od 1 do 4 kolejnych segmentow (np. 3, 4, 0). Test trwa 3 s.
+
+Kolejnosc: auto bierze segmenty od najmniejszego numeru, nawet trase 3, 4, 0 bierze jako 0, 3, 4. Nie da sie zrobic kola czekajacych (lamiemy czekanie cykliczne).
+
+TryEnter: auto czeka na segment max 10 ms, jak sie nie uda - oddaje wszystkie i probuje od nowa po losowej przerwie. Nikt nie trzyma segmentow, czekajac dlugo (lamiemy "trzymaj i czekaj").
+
+Kolejnosc wychodzi szybciej, bo auta nie traca czasu na wycofania i ponowne proby.
+
+---------------------------
+DODATEK - wyniki uruchomien
+----------------------------
+
+Zadanie 1 (N = 8)
+
+proba   czas     kolejnosc KONIEC
+1       82 ms    3 2 1 8 6 7 4 5
+2       82 ms    8 7 5 3 4 6 1 2
+3       77 ms    6 2 8 7 1 5 3 4
+4       77 ms    7 1 3 8 2 4 5 6
+5       78 ms    8 1 2 6 5 3 4 7
+srednio 79,2 ms
+
+Zadanie 2
+
+bez synchronizacji proba 1: wynik = 1872613, czas = 81 ms
+bez synchronizacji proba 2: wynik = 1701129, czas = 81 ms
+bez synchronizacji proba 3: wynik = 1818186, czas = 86 ms
+bez synchronizacji proba 4: wynik = 1957578, czas = 76 ms
+bez synchronizacji proba 5: wynik = 1830073, czas = 89 ms
+bez synchronizacji SREDNIO: wynik = 1835915, czas = 82,6 ms
+
+lock proba 1: wynik = 8000000, czas = 946 ms
+lock proba 2: wynik = 8000000, czas = 834 ms
+lock proba 3: wynik = 8000000, czas = 874 ms
+lock proba 4: wynik = 8000000, czas = 812 ms
+lock proba 5: wynik = 8000000, czas = 804 ms
+lock SREDNIO: wynik = 8000000, czas = 854 ms
+
+Interlocked proba 1: wynik = 8000000, czas = 170 ms
+Interlocked proba 2: wynik = 8000000, czas = 168 ms
+Interlocked proba 3: wynik = 8000000, czas = 169 ms
+Interlocked proba 4: wynik = 8000000, czas = 162 ms
+Interlocked proba 5: wynik = 8000000, czas = 172 ms
+Interlocked SREDNIO: wynik = 8000000, czas = 168,2 ms
+
+Zadanie 3
+
+dobrze: Naruszenia: 0
+zle:    Naruszenia: 102
+
+Zadanie 4
+
+zakleszczenie:
+ZAKLESZCZENIE! Brak postepu przez 2 s:
+  Auto 0 trzyma N, czeka na E
+  Auto 1 trzyma E, czeka na S
+  Auto 2 trzyma S, czeka na W
+  Auto 3 trzyma W, czeka na N
+
+kolejnosc: Wszystkie auta przejechaly. Przejazdow: 20, wycofan: 0
+tryenter:  Wszystkie auta przejechaly. Przejazdow: 20, wycofan: 12
+
+Zadanie 5
+
+wersja            CPU w czasie 5 s pauzy   watki ktore zauwazyly   opoznienie reakcji
+A                 76 797 ms                16 / 16                 0,130 ms
+A_bez_volatile    75 375 ms                0 / 16                  -
+B                 94 ms                    16 / 16                 117 ms
+C                 0 ms                     16 / 16                 2,7 ms
+C_if              0 ms                     16 / 16                 9,3 ms
+
+Zadanie 6
+
+Czas symulacji na koniec: 87454 ms
+Naruszenia monotonicznosci: 0
+
+Zadanie 7*
+
+strategia    przepustowosc            wycofania
+kolejnosc    73,6 przejazdow/s        0
+kolejnosc    71,6 przejazdow/s        0
+kolejnosc    75,2 przejazdow/s        0
+tryenter     57,7 przejazdow/s        901
+tryenter     56,9 przejazdow/s        920
+tryenter     49,4 przejazdow/s        930
