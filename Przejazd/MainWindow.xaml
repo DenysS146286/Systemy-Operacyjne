@@ -14,7 +14,7 @@
         </DockPanel>
         <Viewbox Stretch="Uniform">
             <Canvas x:Name="Plansza" Width="4267" Height="3200">
-                <Image Source="mapa_7.png" Width="4267" Height="3200"/>
+            <!--F1--><Image Source="mapa_7.png" Width="4267" Height="3200"/>
             </Canvas>
         </Viewbox>
     </Grid>
