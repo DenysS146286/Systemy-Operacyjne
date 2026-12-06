@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -13,10 +13,18 @@ namespace Przejazd
         Logger logger;
         Migawki migawki;
         Dictionary<string, Sciezka> sciezki;
+        Dyspozytor dyspozytor;
+
+        // ZADANIE: R16 (SNAP co najwyzej co 250 ms, takze przy x20)
+        // WYJASNIENIE: Windows domyslnie budzi watki co ok. 15,6 ms. Przy x20 to ok. 310 ms symulacji.
+        //              timeBeginPeriod(1) prosi system o dokladnosc 1 ms
+        [System.Runtime.InteropServices.DllImport("winmm.dll")]
+        static extern uint timeBeginPeriod(uint ms);
 
         public MainWindow()
         {
             InitializeComponent();
+            timeBeginPeriod(1);
             // ZADANIE: rozdz. 2.1 (geometria z mapa.json)
             // WYJASNIENIE: wczytuje sciezki raz na starcie i rysuje nakladke (na razie ukryta)
             sciezki = Mapa.Wczytaj("mapa.json");
@@ -27,7 +35,14 @@ namespace Przejazd
             logger = new Logger(zegar, "symulacja.jsonl");
             logger.Zapisz("CONFIG", ",\"map\":7,\"seed\":1,\"version\":\"0.1.0\"");
 
-            migawki = new Migawki(zegar, logger);
+            // ZADANIE: F4 (pociagi)
+            // WYJASNIENIE: dyspozytor sam w swoim watku tworzy i wpuszcza pociagi
+            dyspozytor = new Dyspozytor(zegar, logger, sciezki, 1);
+            migawki = new Migawki(zegar, logger, dyspozytor);
+
+            // ZADANIE: F1, T1 (watek UI tylko rysuje, ok. 60 razy na sekunde)
+            // WYJASNIENIE: CompositionTarget.Rendering wolno uzyc tylko do rysowania (T3)
+            CompositionTarget.Rendering += RysujPojazdy;
             Closing += PrzyZamknieciu;
         }
 
@@ -88,8 +103,28 @@ namespace Przejazd
 
         // ZADANIE: F12 (zamkniecie okna konczy program poprawnie)
         // WYJASNIENIE: ostatnie zdarzenie END, potem czekam az logger zapisze wszystko
+        // ZADANIE: F1, F4 (pociag rysowany z wlasciwa dlugoscia)
+        // WYJASNIENIE: co klatke czyszcze warstwe Pojazdy i rysuje pociag jako gruba linie
+        //              od tylu do przodu, po ksztalcie toru
+        void RysujPojazdy(object? sender, EventArgs e)
+        {
+            Pojazdy.Children.Clear();
+            long t = zegar.Teraz;
+            lock (dyspozytor.Zamek)
+            {
+                foreach (Pociag p in dyspozytor.Pociagi)
+                {
+                    double a = Math.Min(p.Przod(t), p.Tyl(t));
+                    double b = Math.Max(p.Przod(t), p.Tyl(t));
+                    Pojazdy.Children.Add(Linia(p.Tor, a, b, Brushes.DarkRed, 70));
+                }
+            }
+        }
+
         void PrzyZamknieciu(object? sender, System.ComponentModel.CancelEventArgs e)
         {
+            CompositionTarget.Rendering -= RysujPojazdy;
+            dyspozytor.Zakoncz();
             migawki.Zakoncz();
             logger.Zapisz("END", ",\"exited\":0");
             logger.Zakoncz();

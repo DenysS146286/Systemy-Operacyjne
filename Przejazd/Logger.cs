@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Threading;
 
 namespace Przejazd
@@ -39,6 +39,18 @@ namespace Przejazd
                 bufor.Wstaw("{\"t\":" + t + ",\"ev\":\"" + ev + "\"" + pola + "}");
             }
         }
+        // ZADANIE: R11, T8 (SNAP: pozycje policzone dokladnie dla czasu t zapisanego w linii)
+        // WYJASNIENIE: tu nie podaje gotowego tekstu, tylko funkcje, ktora dostaje t i z niego liczy pola.
+        //              Czas i pozycje sa z tej samej chwili, a kolejnosc w pliku dalej rosnaca
+        public void Zapisz(string ev, Func<long, string> pola)
+        {
+            lock (kolejnosc)
+            {
+                long t = zegar.Teraz;
+                bufor.Wstaw("{\"t\":" + t + ",\"ev\":\"" + ev + "\"" + pola(t) + "}");
+            }
+        }
+
         // ZADANIE: F12(zamkniecie logu na koniec)
         // WYJASNIENIE: zamykam bufor, czekam (Join) az logger zapisze wszystko, co zostalo
         public void Zakoncz()

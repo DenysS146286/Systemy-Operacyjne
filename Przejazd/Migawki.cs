@@ -1,4 +1,4 @@
-﻿using System.Threading;
+using System.Threading;
 
 namespace Przejazd
 {
@@ -8,16 +8,20 @@ namespace Przejazd
     {
         ZegarSymulacji zegar;
         Logger logger;
+        Dyspozytor dyspozytor;
         Thread watek;
         object zamek = new object();
         bool koniec = false;
 
-        public Migawki(ZegarSymulacji zegar, Logger logger)
+        public Migawki(ZegarSymulacji zegar, Logger logger, Dyspozytor dyspozytor)
         {
+            this.dyspozytor = dyspozytor;
             this.zegar = zegar;
             this.logger = logger;
             watek = new Thread(Pracuj);
             watek.Name = "Migawki";
+            // WYJASNIENIE: wyzszy priorytet - system budzi ten watek szybciej niz pozostale (R16 przy x20)
+            watek.Priority = ThreadPriority.AboveNormal;
             watek.Start();
         }
 
@@ -33,7 +37,7 @@ namespace Przejazd
                 long t = zegar.Teraz;
                 if (t >= nastepny)
                 {
-                    logger.Zapisz("SNAP", ",\"cars\":[],\"trains\":[]");
+                    logger.Zapisz("SNAP", PolaSnap);
                     nastepny = t + 100;
                 }
 
@@ -47,6 +51,20 @@ namespace Przejazd
                     Monitor.Wait(zamek, ms);
                 }
             }
+        }
+
+        // ZADANIE: T8, R11 (spojna migawka pociagow dla czasu t)
+        // WYJASNIENIE: pod Zamek dyspozytora czytam liste pociagow; pozycja kazdego to wzor z czasu t,
+        //              wiec wszystkie sa dokladnie z tej samej chwili. s = przod pociagu na torze
+        string PolaSnap(long t)
+        {
+            var pociagi = new List<string>();
+            lock (dyspozytor.Zamek)
+            {
+                foreach (Pociag p in dyspozytor.Pociagi)
+                    pociagi.Add("[\"" + p.Id + "\",\"" + p.Tor.Nazwa + "\"," + Pociag.L(p.Przod(t)) + "]");
+            }
+            return ",\"cars\":[],\"trains\":[" + string.Join(",", pociagi) + "]";
         }
 
         // ZADANIE: F12 (zakonczenie watkow przez Join)
