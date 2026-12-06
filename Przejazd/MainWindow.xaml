@@ -6,16 +6,18 @@
         xmlns:local="clr-namespace:Przejazd"
         mc:Ignorable="d"
         Title="Przejazd kolejowy 2.0" Height="700" Width="1000">
-    <Grid>
-        <DockPanel>
-            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="5">
-                <TextBlock x:Name="Wersja" Text="v0.1.0" Margin="5"></TextBlock>
-            </StackPanel>
-        </DockPanel>
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="5">
+            <TextBlock x:Name="Wersja" Text="v0.1.0" Margin="5"></TextBlock>
+            <Button Content="Nakladka" Click="PrzelaczNaklad" Margin="5,0" Padding="8,2"/>
+        </StackPanel>
+
         <Viewbox Stretch="Uniform">
             <Canvas x:Name="Plansza" Width="4267" Height="3200">
-            <!--F1--><Image Source="mapa_7.png" Width="4267" Height="3200"/>
+                <!--F1-->
+                <Image Source="mapa_7.png" Width="4267" Height="3200"/>
+                <Canvas x:Name="Naklad" Visibility="Collapsed"/>
             </Canvas>
         </Viewbox>
-    </Grid>
+    </DockPanel>
 </Window>

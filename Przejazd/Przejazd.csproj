@@ -16,4 +16,10 @@
     <Resource Include="mapa_7.png" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="mapa.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
 </Project>

@@ -1,4 +1,7 @@
 ﻿using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
 
 namespace Przejazd
 {
@@ -9,10 +12,15 @@ namespace Przejazd
         ZegarSymulacji zegar = new ZegarSymulacji();
         Logger logger;
         Migawki migawki;
+        Dictionary<string, Sciezka> sciezki;
 
         public MainWindow()
         {
             InitializeComponent();
+            // ZADANIE: rozdz. 2.1 (geometria z mapa.json)
+            // WYJASNIENIE: wczytuje sciezki raz na starcie i rysuje nakladke (na razie ukryta)
+            sciezki = Mapa.Wczytaj("mapa.json");
+            RysujNaklad();
 
             // ZADANIE: R00, L3 (pierwsze zdarzenie CONFIG z mapa, ziarnem i wersja)
             // WYJASNIENIE: walidator wymaga, zeby log zaczynal sie od CONFIG
@@ -21,6 +29,61 @@ namespace Przejazd
 
             migawki = new Migawki(zegar, logger);
             Closing += PrzyZamknieciu;
+        }
+
+        // ZADANIE: rozdz. 2.1 (nakladka diagnostyczna: sciezki, strefy, linie zatrzymania)
+        // WYJASNIENIE: kazda sciezka to linia (Polyline), strefy grubsza czerwona linia na sciezce,
+        //              linie zatrzymania zolte kwadraty. Wszystko w pikselach mapy, jak w mapa.json
+        void RysujNaklad()
+        {
+            var kolory = new Dictionary<string, Brush>
+            {
+                ["A"] = Brushes.Lime,
+                ["B"] = Brushes.DodgerBlue,
+                ["LH"] = Brushes.Magenta,
+                ["LV"] = Brushes.Orange
+            };
+            foreach (Sciezka sc in sciezki.Values)
+            {
+                Naklad.Children.Add(Linia(sc, 0, sc.Dlugosc, kolory[sc.Nazwa], 12));
+                foreach (var strefa in sc.Strefy)
+                {
+                    if (strefa.Key == "LH" || strefa.Key == "LV") continue;  // to caly widoczny tor
+                    Naklad.Children.Add(Linia(sc, strefa.Value[0], strefa.Value[1], Brushes.Red, 30));
+                }
+                foreach (double s in sc.Stop.Values)
+                {
+                    var (x, y) = sc.Punkt(s);
+                    var kwadrat = new Rectangle { Width = 40, Height = 40, Fill = Brushes.Yellow };
+                    Canvas.SetLeft(kwadrat, x - 20);
+                    Canvas.SetTop(kwadrat, y - 20);
+                    Naklad.Children.Add(kwadrat);
+                }
+            }
+        }
+
+        // WYJASNIENIE: kawalek sciezki od s0 do s1 jako lamana co 10 px
+        Polyline Linia(Sciezka sc, double s0, double s1, Brush kolor, double grubosc)
+        {
+            var linia = new Polyline { Stroke = kolor, StrokeThickness = grubosc, Opacity = 0.8 };
+            for (double s = s0; s < s1; s += 10)
+            {
+                var (x, y) = sc.Punkt(s);
+                linia.Points.Add(new Point(x, y));
+            }
+            var (xk, yk) = sc.Punkt(s1);
+            linia.Points.Add(new Point(xk, yk));
+            return linia;
+        }
+
+        // ZADANIE: F10 (przelacznik nakladki diagnostycznej w UI)
+        // WYJASNIENIE: pokazuje albo chowa cala warstwe Naklad
+        void PrzelaczNaklad(object sender, RoutedEventArgs e)
+        {
+            if (Naklad.Visibility == Visibility.Visible)
+                Naklad.Visibility = Visibility.Collapsed;
+            else
+                Naklad.Visibility = Visibility.Visible;
         }
 
         // ZADANIE: F12 (zamkniecie okna konczy program poprawnie)
