@@ -15,8 +15,10 @@ namespace Przejazd
         Dictionary<string, Sciezka> sciezki;
         Random rnd;
         Thread watek;
-        bool koniec = false;
+        bool koniec = false;          // zamkniecie okna: wszystko konczy sie od razu
+        bool stopNowych = false;      // koniec symulacji: nie tworzymy nowych, czekamy az zjada
         int licznik = 0;
+        List<Pociag> wszystkie = new List<Pociag>();
         const long ZAPAS_D = 1000;                   // ms odstepu miedzy pociagami w D
 
         public Dyspozytor(ZegarSymulacji zegar, Logger logger, Dictionary<string, Sciezka> sciezki, int ziarno)
@@ -54,12 +56,13 @@ namespace Przejazd
                 {
                     while (true)
                     {
-                        if (koniec) return;
+                        if (koniec || stopNowych) return;
                         long t = zegar.Teraz;
                         if (!LiniaZajeta(linia) && !KolizjaWD(p, t))
                         {
                             p.Ustaw(t);
                             Pociagi.Add(p);
+                            wszystkie.Add(p);
                             break;
                         }
                         Monitor.Wait(Zamek, 20);
@@ -115,9 +118,9 @@ namespace Przejazd
         {
             lock (Zamek)
             {
-                while (!koniec && zegar.Teraz < czas)
+                while (!koniec && !stopNowych && zegar.Teraz < czas)
                     Monitor.Wait(Zamek, 20);
-                return !koniec;
+                return !koniec && !stopNowych;
             }
         }
 
@@ -131,17 +134,39 @@ namespace Przejazd
             }
         }
 
-        // ZADANIE: F12 (koniec wszystkich watkow przez Join)
+        // ZADANIE: F12 (po limicie: nie tworzymy nowych pociagow, czekamy az zjada z mapy, Join)
+        public void ZakonczLagodnie()
+        {
+            lock (Zamek)
+            {
+                stopNowych = true;
+                Monitor.PulseAll(Zamek);
+            }
+            watek.Join();
+            lock (Zamek)
+            {
+                while (!koniec && Pociagi.Count > 0)
+                    Monitor.Wait(Zamek);
+            }
+            CzekajNaWszystkie();
+        }
+
+        // ZADANIE: F12 (zamkniecie okna: koniec od razu, wszystkie watki przez Join)
         public void Zakoncz()
         {
-            List<Pociag> kopia;
             lock (Zamek)
             {
                 koniec = true;
                 Monitor.PulseAll(Zamek);
-                kopia = new List<Pociag>(Pociagi);
             }
             watek.Join();
+            CzekajNaWszystkie();
+        }
+
+        void CzekajNaWszystkie()
+        {
+            List<Pociag> kopia;
+            lock (Zamek) { kopia = new List<Pociag>(wszystkie); }
             foreach (Pociag p in kopia) p.Czekaj();
         }
     }

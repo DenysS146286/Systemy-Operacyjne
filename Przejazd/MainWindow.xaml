@@ -8,7 +8,7 @@
         Title="Przejazd kolejowy 2.0" Height="700" Width="1000">
         <DockPanel>
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="5">
-            <TextBlock x:Name="Wersja" Text="v0.1.0" Margin="5"></TextBlock>
+            <TextBlock x:Name="Wersja" Text="v0.2.0" Margin="5"></TextBlock>
             <Button Content="Nakladka" Click="PrzelaczNaklad" Margin="5,0" Padding="8,2"/>
         </StackPanel>
 

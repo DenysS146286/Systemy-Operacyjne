@@ -2,6 +2,22 @@
 
 Wersje według SemVer. Numer wersji jest widoczny w oknie programu i w zdarzeniu `CONFIG` (pole `version`).
 
+## [0.2.0] - 2026-12-07 (tag k2)
+
+### Dodane
+- własny `Semafor` zliczający, sprawiedliwy FIFO (bilety), na `Monitor.Wait/PulseAll` (T2);
+- samochody w obu kierunkach (pasy A i B), każdy w osobnym wątku, jazda za poprzednikiem
+  bez wyprzedzania i bez kolizji, odstęp min. 20 px (F2; R01, R02);
+- generator samochodów: losowe odstępy, losowa prędkość k = 1..5, wjazd tylko gdy obszar wjazdu wolny,
+  najwyżej 15 aut naraz przez `Semafor` (F2; R14);
+- zakończenie po wyjeździe 50 samochodów: `STOP_SPAWN`, czekanie aż wszystkie pojazdy zjadą,
+  `Join` wszystkich wątków, `END` (F12; R15);
+- samochody w migawkach SNAP; rysowanie samochodów (kolor = poziom prędkości).
+
+### Poprawione
+- R02: w migawce samochód bywał "z przyszłości" (zaktualizował się po odczycie czasu migawki),
+  co dawało prędkość > vmax. Migawka liczy teraz pozycję z poprzedniego odcinka ruchu.
+
 ## [0.1.0] - 2026-12-06 (tag k1)
 
 ### Dodane

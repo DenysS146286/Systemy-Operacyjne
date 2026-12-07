@@ -9,6 +9,7 @@ namespace Przejazd
         ZegarSymulacji zegar;
         Logger logger;
         Dyspozytor dyspozytor;
+        volatile Generator? generator;   // volatile: ustawiany z watku UI, czytany z watku migawek
         Thread watek;
         object zamek = new object();
         bool koniec = false;
@@ -53,6 +54,12 @@ namespace Przejazd
             }
         }
 
+        // WYJASNIENIE: generator powstaje po migawkach, wiec podaje go pozniej
+        public void UstawGenerator(Generator g)
+        {
+            generator = g;
+        }
+
         // ZADANIE: T8, R11 (spojna migawka pociagow dla czasu t)
         // WYJASNIENIE: pod Zamek dyspozytora czytam liste pociagow; pozycja kazdego to wzor z czasu t,
         //              wiec wszystkie sa dokladnie z tej samej chwili. s = przod pociagu na torze
@@ -64,7 +71,20 @@ namespace Przejazd
                 foreach (Pociag p in dyspozytor.Pociagi)
                     pociagi.Add("[\"" + p.Id + "\",\"" + p.Tor.Nazwa + "\"," + Pociag.L(p.Przod(t)) + "]");
             }
-            return ",\"cars\":[],\"trains\":[" + string.Join(",", pociagi) + "]";
+            // ZADANIE: T8, R01, R02 (samochody: kazdy pas czytam pod jego blokada, pozycje dla tego samego t)
+            var auta = new List<string>();
+            if (generator != null)
+            {
+                foreach (Pas pas in generator.Pasy.Values)
+                {
+                    lock (pas.Zamek)
+                    {
+                        foreach (Samochod s in pas.Auta)
+                            auta.Add("[\"" + s.Id + "\",\"" + s.Kierunek + "\"," + Pociag.L(s.Pozycja(t)) + "]");
+                    }
+                }
+            }
+            return ",\"cars\":[" + string.Join(",", auta) + "],\"trains\":[" + string.Join(",", pociagi) + "]";
         }
 
         // ZADANIE: F12 (zakonczenie watkow przez Join)

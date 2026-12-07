@@ -27,6 +27,10 @@ synchronizacja wyłącznie przez `lock` / `Monitor`, `Interlocked`, `Volatile` i
 | `Przejazd/Mapa.cs`, `Przejazd/mapa.json` | geometria mapy 7: ścieżki, strefy, linie zatrzymania, semafory |
 | `Przejazd/Pociag.cs` | wątek pociągu, pozycja liczona z czasu symulacji (F4, T6) |
 | `Przejazd/Dyspozytor.cs` | wątek dyspozytora: tworzy pociągi i decyduje o wjeździe (F4, F6, F7) |
+| `Przejazd/Semafor.cs` | własny semafor zliczający, sprawiedliwy FIFO (bilety) (T2) |
+| `Przejazd/Pas.cs` | pas ruchu A albo B: lista samochodów w kolejności, własny monitor (T5) |
+| `Przejazd/Samochod.cs` | wątek samochodu: jazda za poprzednikiem bez kolizji (F2) |
+| `Przejazd/Generator.cs` | wątek generatora samochodów, koniec po 50 wyjazdach (F2, F12) |
 | `narzedzia/buduj_mape.py` | skrypt, którym zmierzono geometrię mapy 7 i wygenerowano `mapa.json` |
 | `docs/dokument_projektowy.md` | dokument projektowy (zasoby, hierarchia blokad, obliczenia) |
 
@@ -40,9 +44,9 @@ oraz zapisuje log zdarzeń, który można sprawdzić walidatorem.
 sygnalizacją ani ruchem pojazdów. Nie jest to system czasu rzeczywistego i nie ma żadnych
 certyfikatów bezpieczeństwa.
 
-**Znane ograniczenia (stan na wersję 0.1.0):**
-- na mapie jeżdżą na razie tylko pociągi; samochody, przejazdy ze szlabanami i zwężenie W
-  są w trakcie realizacji (kolejne etapy K2, K3);
+**Znane ograniczenia (stan na wersję 0.2.0):**
+- przejazdy ze szlabanami (H1, V1) i zwężenie W są w trakcie realizacji (etap K3) - na razie
+  samochody nie zatrzymują się przed torami i w zwężeniu jadą bez ruchu wahadłowego;
 - na jednej linii kolejowej jest jednocześnie najwyżej jeden pociąg (prostsze, ale zmniejsza ruch);
 - przy mnożniku x20 odstępy migawek zależą od tego, jak szybko system budzi wątki; program prosi
   Windows o dokładność timera 1 ms, ale przy bardzo obciążonym komputerze odstęp może wyjść większy
@@ -56,7 +60,8 @@ Program nie obiecuje więcej, niż pokazuje walidator na logu z danego uruchomie
 Przy projekcie korzystałem z asystenta AI (Claude). AI:
 - pomagało rozplanować projekt na etapy i tłumaczyło pojęcia (monitor, producent-konsument,
   warunki Coffmana, zegar symulacji);
-- wygenerowało szkielet kodu klas `Pociag`, `Dyspozytor`, `Migawki` oraz skrypt `narzedzia/buduj_mape.py`,
+- wygenerowało kod klas `Pociag`, `Dyspozytor`, `Migawki`, `Semafor`, `Pas`, `Samochod`, `Generator`
+  oraz skrypt `narzedzia/buduj_mape.py`,
   który zmierzył geometrię mapy 7 (`mapa.json`);
 - pomagało szukać błędów (np. przerwy między migawkami przy x20).
 

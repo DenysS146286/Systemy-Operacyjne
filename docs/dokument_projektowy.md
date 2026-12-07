@@ -1,6 +1,6 @@
 # Dokument projektowy - Przejazd kolejowy 2.0, mapa 7
 
-Wersja dokumentu: v1 (etap K1). Autor: Denys Sydoruk.
+Wersja dokumentu: v2 (etap K2). Autor: Denys Sydoruk.
 
 ## 1. Mapa 7 i geometria
 
@@ -40,6 +40,8 @@ Semafory wjazdowe: LH `+` s = 950.2, `-` s = 5316.8; LV `+` s = 950.0, `-` s = 4
 | Migawki SNAP | `Migawki` | 1 |
 | Dyspozytor pociągów | `Dyspozytor` | 1 |
 | Pociąg | `Pociag` | po jednym na pociąg, nazwa = id (`T1`, `T2`, ...) |
+| Generator samochodów | `Generator` | 1 |
+| Samochód | `Samochod` | po jednym na samochód, nazwa = id (`C1`, `C2`, ...) |
 
 ## 3. Zasoby współdzielone i monitory
 
@@ -50,6 +52,10 @@ Semafory wjazdowe: LH `+` s = 950.2, `-` s = 5316.8; LV `+` s = 950.0, `-` s = 4
 | czas symulacji, mnożnik, pauza | `ZegarSymulacji.zamek` | wszyscy |
 | lista pociągów na mapie, okna czasu w D, zajętość linii | `Dyspozytor.Zamek` | Dyspozytor, Pociąg (wyjazd), Migawki, UI |
 | flaga końca wątku migawek | `Migawki.zamek` | Migawki, wątek zamykający |
+| pas A: lista aut i ich pozycje | `Pas.Zamek` (pas A) | samochody na A, Generator, Migawki, UI |
+| pas B: lista aut i ich pozycje | `Pas.Zamek` (pas B) | samochody na B, Generator, Migawki, UI |
+| liczniki aut (utworzone, na mapie, wyjechały), flaga końca | `Generator.zamek` | Generator, samochody |
+| wolne miejsca na mapie (maks. 15 aut) | `Semafor.zamek` | Generator, samochody |
 
 Nie ma jednej globalnej blokady całej symulacji (T5).
 
@@ -58,12 +64,18 @@ Nie ma jednej globalnej blokady całej symulacji (T5).
 Blokady zakładamy tylko w tej kolejności (z lewej do prawej):
 
     Logger.kolejnosc  ->  Dyspozytor.Zamek  ->  ZegarSymulacji.zamek
+    Logger.kolejnosc  ->  Pas.Zamek (A, potem B, nigdy dwa naraz)  ->  Generator.zamek
     Logger.kolejnosc  ->  BuforOgraniczony.zamek
+    Semafor.zamek - liść (trzymając go, nie bierzemy innych blokad)
 
 - `Migawki` buduje SNAP wewnątrz `Logger.kolejnosc` i tam bierze `Dyspozytor.Zamek` (lista pociągów).
 - `Dyspozytor` nigdy nie woła loggera, trzymając `Dyspozytor.Zamek`: decyzję podejmuje pod blokadą,
   a `TRAIN_SPAWN` zapisuje już po jej zwolnieniu.
 - `Pociag` loguje, nie trzymając żadnej blokady.
+- `Samochod` trzyma `Pas.Zamek` przy ruchu i tam sprawdza flagę końca (`Generator.zamek`);
+  `CAR_EXIT` loguje już bez blokady.
+- `Generator` loguje `CAR_SPAWN` bez blokady pasa, a dopiero potem dopisuje auto do pasa
+  (wjazd zostaje wolny, bo tylko generator dodaje auta).
 - `ZegarSymulacji.zamek` i `BuforOgraniczony.zamek` są liśćmi: trzymając je, nie bierzemy innych blokad.
 
 Ponieważ wszystkie wątki biorą blokady w jednej, stałej kolejności, nie da się utworzyć cyklu
@@ -107,7 +119,20 @@ Okna liczone są od chwili wpuszczenia, więc pociąg czeka przed semaforem najw
 pociągu z drugiej linii (maks. ok. 16.1 + 4.4 + 1 s). Nie ma zagłodzenia: każdy pociąg z drugiej linii
 w końcu wyjeżdża, a nowe pociągi powstają dopiero po wpuszczeniu poprzedniego.
 
-## 6. Log i migawki
+## 6. Samochody
+
+- Pas ma listę aut w kolejności (pierwsze = najdalej). Kolejność się nie zmienia, więc nie ma wyprzedzania.
+- Krok ruchu (co 10 ms, pod `Pas.Zamek`): nowa pozycja = poprzednia + vmax * czas,
+  ale nie dalej niż **granica = tył poprzednika - 20 px** (R01). Potem `PulseAll` - auto za mną może ruszyć.
+- Gdy auto stoi (doszło do granicy), czeka w `Monitor.Wait(Pas.Zamek)`, aż poprzednik ruszy
+  albo wyjedzie - bez aktywnego czekania (T4).
+- Generator: najwyżej 15 aut naraz (`Semafor`), nowe auto tylko gdy ostatnie auto na pasie odjechało
+  od wjazdu co najmniej 150 + 20 px. Po wyjeździe 50 aut: `STOP_SPAWN`, czekanie aż mapa będzie pusta
+  (także pociągi), `Join` wszystkich wątków, `END`.
+- **Brak zagłodzenia:** `Semafor` jest FIFO (bilety), więc nikt nie czeka w nieskończoność na miejsce;
+  na pasie auto czeka tylko na poprzednika, który zawsze w końcu jedzie dalej albo wyjeżdża.
+
+## 7. Log i migawki
 
 - Log JSON Lines pisze jeden wątek `Logger` (T7). Producenci wkładają gotowe linie do
   `BuforOgraniczony<string>` (pojemność 1000); gdy bufor jest pełny, producent czeka w `Monitor.Wait`,
@@ -117,13 +142,16 @@ w końcu wyjeżdża, a nowe pociągi powstają dopiero po wpuszczeniu poprzednie
 - **Spójna migawka (T8):** SNAP jest budowany pod `Logger.kolejnosc` funkcją, która dostaje dokładnie ten
   sam czas `t`, który trafia do linii. Pozycja pociągu to wzór od `t`, a listę pociągów czytamy pod
   `Dyspozytor.Zamek`, więc wszystkie pozycje są z tej samej chwili.
+  Pozycja samochodu w migawce: od ostatniej aktualizacji auto jedzie z vmax, ale nie dalej niż granica,
+  wszystko liczone dla tego samego `t` (pas czytamy pod `Pas.Zamek`). Jeśli auto zdążyło się
+  zaktualizować już po odczycie `t`, bierzemy jego poprzedni odcinek ruchu.
 - **Regularność (R16):** wątek migawek śpi `Monitor.Wait` maks. 20 ms realnych, podzielone przez mnożnik.
   Program ustawia timer systemu na 1 ms (`timeBeginPeriod`), a wątek migawek ma wyższy priorytet.
 
-## 7. Znalezione błędy współbieżności
+## 8. Znalezione błędy współbieżności
 
 | # | Objaw | Przyczyna | Poprawka | Commit |
 |---|---|---|---|---|
 | 1 | przy x20 przerwy między SNAP ok. 300 ms (R16) | Windows budzi wątki co ok. 15.6 ms, przy x20 to ok. 310 ms symulacji | `timeBeginPeriod(1)` + wyższy priorytet wątku migawek | (uzupełnić po commicie) |
-| 2 | | | | |
+| 2 | rzadko prędkość auta w migawce > vmax (R02) | auto aktualizowało pozycję między odczytem czasu migawki a odczytem pasu - migawka widziała pozycję "z przyszłości" | migawka liczy pozycję z poprzedniego odcinka ruchu, gdy `t` jest sprzed ostatniej aktualizacji | (uzupełnić po commicie) |
 | 3 | | | | |

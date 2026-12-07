@@ -14,6 +14,10 @@ namespace Przejazd
         Migawki migawki;
         Dictionary<string, Sciezka> sciezki;
         Dyspozytor dyspozytor;
+        Generator generator;
+        object stanKonca = new object();   // chroni flage zakonczone (END zapisujemy dokladnie raz)
+        bool zakonczone = false;
+        const string WERSJA = "0.2.0";
 
         // ZADANIE: R16 (SNAP co najwyzej co 250 ms, takze przy x20)
         // WYJASNIENIE: Windows domyslnie budzi watki co ok. 15,6 ms. Przy x20 to ok. 310 ms symulacji.
@@ -33,12 +37,17 @@ namespace Przejazd
             // ZADANIE: R00, L3 (pierwsze zdarzenie CONFIG z mapa, ziarnem i wersja)
             // WYJASNIENIE: walidator wymaga, zeby log zaczynal sie od CONFIG
             logger = new Logger(zegar, "symulacja.jsonl");
-            logger.Zapisz("CONFIG", ",\"map\":7,\"seed\":1,\"version\":\"0.1.0\"");
+            logger.Zapisz("CONFIG", ",\"map\":7,\"seed\":1,\"version\":\"" + WERSJA + "\"");
+            Wersja.Text = "v" + WERSJA;
 
             // ZADANIE: F4 (pociagi)
             // WYJASNIENIE: dyspozytor sam w swoim watku tworzy i wpuszcza pociagi
             dyspozytor = new Dyspozytor(zegar, logger, sciezki, 1);
             migawki = new Migawki(zegar, logger, dyspozytor);
+
+            // ZADANIE: F2, F12 (samochody; po 50 wyjazdach symulacja konczy sie sama)
+            generator = new Generator(zegar, logger, sciezki, 1, KoniecSymulacji);
+            migawki.UstawGenerator(generator);
 
             // ZADANIE: F1, T1 (watek UI tylko rysuje, ok. 60 razy na sekunde)
             // WYJASNIENIE: CompositionTarget.Rendering wolno uzyc tylko do rysowania (T3)
@@ -106,10 +115,25 @@ namespace Przejazd
         // ZADANIE: F1, F4 (pociag rysowany z wlasciwa dlugoscia)
         // WYJASNIENIE: co klatke czyszcze warstwe Pojazdy i rysuje pociag jako gruba linie
         //              od tylu do przodu, po ksztalcie toru
+        Brush[] kolorAuta = { Brushes.Gray, Brushes.SteelBlue, Brushes.SeaGreen, Brushes.Goldenrod, Brushes.OrangeRed, Brushes.Crimson };
+
         void RysujPojazdy(object? sender, EventArgs e)
         {
             Pojazdy.Children.Clear();
             long t = zegar.Teraz;
+
+            // ZADANIE: F1, F2 (samochod rysowany od tylu do przodu; kolor = poziom predkosci k)
+            foreach (Pas pas in generator.Pasy.Values)
+            {
+                lock (pas.Zamek)
+                {
+                    foreach (Samochod s in pas.Auta)
+                    {
+                        double przod = s.Pozycja(t);
+                        Pojazdy.Children.Add(Linia(pas.Sciezka, przod - s.Dlugosc, przod, kolorAuta[s.Poziom], 80));
+                    }
+                }
+            }
             lock (dyspozytor.Zamek)
             {
                 foreach (Pociag p in dyspozytor.Pociagi)
@@ -121,12 +145,39 @@ namespace Przejazd
             }
         }
 
+        // ZADANIE: F12 (zakonczenie po limicie: wszystkie pojazdy zjechaly, Join, END, zamkniecie logu)
+        // WYJASNIENIE: wola to watek generatora, gdy 50 aut wyjechalo i mapa jest pusta
+        void KoniecSymulacji()
+        {
+            dyspozytor.ZakonczLagodnie();
+            migawki.Zakoncz();
+            lock (stanKonca)
+            {
+                if (zakonczone) return;   // okno juz sie zamyka - END zapisze PrzyZamknieciu
+                zakonczone = true;
+            }
+            logger.Zapisz("END", ",\"exited\":" + generator.Wyjechalo);
+            logger.Zakoncz();
+            Dispatcher.BeginInvoke(() => Title = "Przejazd kolejowy 2.0 - symulacja zakonczona");
+        }
+
+        // ZADANIE: F12 (zamkniecie okna w trakcie konczy program poprawnie, szybko)
+        // WYJASNIENIE: najpierw zatrzymuje pociagi (nie czekamy, az zjada), potem auta, migawki,
+        //              na koncu END i logger. Kazdy Zakoncz() robi Join swoich watkow
         void PrzyZamknieciu(object? sender, System.ComponentModel.CancelEventArgs e)
         {
             CompositionTarget.Rendering -= RysujPojazdy;
+            bool juzKoniec;
+            lock (stanKonca)
+            {
+                juzKoniec = zakonczone;
+                zakonczone = true;
+            }
             dyspozytor.Zakoncz();
+            generator.Zakoncz();
+            if (juzKoniec) return;
             migawki.Zakoncz();
-            logger.Zapisz("END", ",\"exited\":0");
+            logger.Zapisz("END", ",\"exited\":" + generator.Wyjechalo);
             logger.Zakoncz();
         }
     }
