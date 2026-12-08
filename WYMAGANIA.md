@@ -6,10 +6,15 @@ Szukanie w VS: Ctrl+Shift+F i wpisać np. `T7`.
 |---|---|---|
 | F1 | mapa w WPF, skalowanie, UI tylko rysuje | `MainWindow.xaml` (Viewbox), `MainWindow.RysujPojazdy` |
 | F2 | samochody w obu kierunkach, za poprzednikiem, bez kolizji | `Samochod.Jedz`, `Pas`, `Generator.Pracuj` |
+| F3 | nie wjeżdżaj, jeśli nie zjedziesz | `PrzejazdKolejowy.SprobujWjechac`, `Samochod.Wjedz` |
+| F5 | automat przejazdu, światła, szlabany | `PrzejazdKolejowy.Steruj`, `MainWindow.RysujPrzejazdy` |
+| F8 | zwężenie W | `Zwezenie.Wjedz`, `Zwezenie.Wyjedz` |
+| F9 | awaria | `Generator.Awaria`, `Samochod.Jedz` (AwariaDo) |
+| F11 | konfiguracja JSON | `Konfiguracja`, `config.json` |
 | F4 | pociągi, stała prędkość, czekają tylko przed semaforem | `Pociag`, `Dyspozytor.Pracuj` |
 | F6 | w D najwyżej jeden pociąg | `Dyspozytor.KolizjaWD`, `OknoD` |
 | F7 | linia jednotorowa | `Dyspozytor.LiniaZajeta` |
-| F10 | nakładka diagnostyczna (przycisk) | `MainWindow.PrzelaczNaklad`, `RysujNaklad` |
+| F10 | panel: nakładka, pauza, mnożnik, liczniki | `MainWindow.PrzelaczNaklad`, `PrzelaczPauze`, `ZmienMnoznik`, `RysujLiczniki` |
 | F12 | koniec: Join wszystkich wątków, END | `MainWindow.PrzyZamknieciu`, `*.Zakoncz()` |
 | T1 | każdy pociąg osobny nazwany wątek + logger, dyspozytor | `Pociag.Uruchom`, `Logger`, `Dyspozytor` |
 | T2 | własny bufor ograniczony i semafor FIFO | `BuforOgraniczony`, `Semafor` |
@@ -23,12 +28,28 @@ Szukanie w VS: Ctrl+Shift+F i wpisać np. `T7`.
 | R10 | jednotorowość | `Dyspozytor.LiniaZajeta` |
 | R11 | stała prędkość pociągu | `Pociag.Przod` (wzór z czasu) |
 | R16 | SNAP co <= 250 ms | `Migawki.Pracuj` (co 100 ms) |
+| R03 | auto wjeżdża tylko przy OPEN | `PrzejazdKolejowy.SprobujWjechac` |
+| R04 | CLOSING tylko przy pustej strefie | `PrzejazdKolejowy.Steruj` (`auta.Count == 0`) |
+| R05 | pociąg wjeżdża tylko przy CLOSED | `Dyspozytor` (plan 7 s), `PrzejazdKolejowy.PociagWjezdza` |
+| R06 | kolejność stanów i minimalne czasy | `PrzejazdKolejowy.Steruj` (WARN_MS, SZLABAN_MS) |
+| R07 | przejazd zamknięty bez pociągu najwyżej 12 s | WARN 7 s przed pociągiem; `Anuluj` |
+| R08 | auto w strefie najwyżej 9 s | miejsce za strefą (`Samochod.Wjedz`) |
+| R12 | W: jeden kierunek, max 3 | `Zwezenie.Wjedz` |
+| R13 | W: seria i brak zagłodzenia | `Zwezenie.Wjedz` (SERIA = 2) |
 | R01 | brak kolizji aut (odstęp >= 150 + 20) | `Samochod.Jedz` (granica) |
 | R02 | auto nie cofa się, prędkość <= vmax | `Samochod.Pozycja` |
 | R14 | >= 10 aut naraz | `Generator` (MAKS_AUT = 15) |
 | R15 | END, >= 50 aut wyjechało | `Generator.Pracuj`, `MainWindow.KoniecSymulacji` |
 
 ## Najczęstsze pytania na obronie
+
+- **Zagłodzenie?** Wątek czeka w nieskończoność, bo inni ciągle go wyprzedzają. U nas: semafor FIFO (bilety)
+  i zwężenie W (seria max 2, pierwszeństwo dla czekającej strony).
+- **Inwersja priorytetów?** Wątek o wysokim priorytecie czeka na blokadę trzymaną przez wątek o niskim
+  priorytecie, a ten nie dostaje procesora. U nas wątek migawek ma wyższy priorytet, ale bierze blokady
+  tylko na krótko (odczyt pozycji), więc długo nie czeka.
+- **Sekcja krytyczna?** Kawałek kodu, który w danej chwili może wykonywać tylko jeden wątek
+  (u nas: wszystko w `lock`).
 
 - **Dlaczego `while`, a nie `if` przy `Monitor.Wait`?** Po obudzeniu trzeba jeszcze raz sprawdzić warunek,
   bo ktoś mógł go zmienić albo obudzenie było bez powodu.

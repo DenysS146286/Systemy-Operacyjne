@@ -1,6 +1,6 @@
 # Dokument projektowy - Przejazd kolejowy 2.0, mapa 7
 
-Wersja dokumentu: v2 (etap K2). Autor: Denys Sydoruk.
+Wersja dokumentu: v3 (etap K3). Autor: Denys Sydoruk.
 
 ## 1. Mapa 7 i geometria
 
@@ -25,7 +25,7 @@ Strefy (przedziały `s`):
 | V1 (przejazd LV x droga, górny odcinek) | 94.0 - 290.1 | 10611.0 - 10807.1 | - | 1778.0 - 2150.0 |
 | H1 (przejazd LH x droga, lewy zakręt) | 6861.0 - 7057.6 | 3715.3 - 3915.6 | 1364.2 - 1734.3 | - |
 | D (skrzyżowanie torów) | - | - | 1094.2 - 1290.2 | 3172.0 - 3368.0 |
-| W (zwężenie, środkowy odcinek) | 4585.0 - 5885.0 | 4555.8 - 5853.8 | - | - |
+| W (zwężenie, środkowy odcinek) | 4325.1 - 6106.7 | 4407.8 - 6055.8 | - | - |
 | widoczny odcinek toru | - | - | 1000.2 - 5266.8 | 1000.0 - 4200.0 |
 
 Strefa przejazdu obejmuje torowisko (oś +- 79 px) z marginesem 20 px.
@@ -42,6 +42,8 @@ Semafory wjazdowe: LH `+` s = 950.2, `-` s = 5316.8; LV `+` s = 950.0, `-` s = 4
 | Pociąg | `Pociag` | po jednym na pociąg, nazwa = id (`T1`, `T2`, ...) |
 | Generator samochodów | `Generator` | 1 |
 | Samochód | `Samochod` | po jednym na samochód, nazwa = id (`C1`, `C2`, ...) |
+| Sterownik przejazdu | `PrzejazdKolejowy` | 2 (`Sterownik-H1`, `Sterownik-V1`) |
+| Awaria (krótki) | `Generator.Awaria` | po jednym na kliknięcie |
 
 ## 3. Zasoby współdzielone i monitory
 
@@ -56,6 +58,10 @@ Semafory wjazdowe: LH `+` s = 950.2, `-` s = 5316.8; LV `+` s = 950.0, `-` s = 4
 | pas B: lista aut i ich pozycje | `Pas.Zamek` (pas B) | samochody na B, Generator, Migawki, UI |
 | liczniki aut (utworzone, na mapie, wyjechały), flaga końca | `Generator.zamek` | Generator, samochody |
 | wolne miejsca na mapie (maks. 15 aut) | `Semafor.zamek` | Generator, samochody |
+| przejazd H1: stan, auta i pociągi w strefie, rezerwacja | `PrzejazdKolejowy.Zamek` (H1) | sterownik H1, auta, pociągi LH, dyspozytor |
+| przejazd V1: jw. | `PrzejazdKolejowy.Zamek` (V1) | sterownik V1, auta, pociągi LV, dyspozytor |
+| zwężenie W: kierunek, liczba aut, seria, czekający | `Zwezenie.Zamek` | auta A i B |
+| pauza | `ZdarzeniePauzy.zamek` | auta, pociągi, przycisk Pauza |
 
 Nie ma jednej globalnej blokady całej symulacji (T5).
 
@@ -63,6 +69,8 @@ Nie ma jednej globalnej blokady całej symulacji (T5).
 
 Blokady zakładamy tylko w tej kolejności (z lewej do prawej):
 
+    PrzejazdKolejowy.Zamek  ->  Logger.kolejnosc
+    Zwezenie.Zamek          ->  Logger.kolejnosc
     Logger.kolejnosc  ->  Dyspozytor.Zamek  ->  ZegarSymulacji.zamek
     Logger.kolejnosc  ->  Pas.Zamek (A, potem B, nigdy dwa naraz)  ->  Generator.zamek
     Logger.kolejnosc  ->  BuforOgraniczony.zamek
@@ -74,6 +82,10 @@ Blokady zakładamy tylko w tej kolejności (z lewej do prawej):
 - `Pociag` loguje, nie trzymając żadnej blokady.
 - `Samochod` trzyma `Pas.Zamek` przy ruchu i tam sprawdza flagę końca (`Generator.zamek`);
   `CAR_EXIT` loguje już bez blokady.
+- Przejazd i zwężenie zapisują zdarzenia (XING, ENTER, LEAVE, W_WAIT) pod swoją blokadą, żeby kolejność
+  w logu zgadzała się ze stanem. Dlatego auto **nigdy** nie woła przejazdu ani zwężenia, trzymając
+  `Pas.Zamek` (inaczej: Pas -> Przejazd -> Logger -> Pas = cykl). Auto najpierw puszcza pas, potem pyta.
+- Dyspozytor pyta przejazd (`NajwczesniejszeOstrzezenie`, `Rezerwuj`), nie trzymając `Dyspozytor.Zamek`.
 - `Generator` loguje `CAR_SPAWN` bez blokady pasa, a dopiero potem dopisuje auto do pasa
   (wjazd zostaje wolny, bo tylko generator dodaje auta).
 - `ZegarSymulacji.zamek` i `BuforOgraniczony.zamek` są liśćmi: trzymając je, nie bierzemy innych blokad.
@@ -119,7 +131,66 @@ Okna liczone są od chwili wpuszczenia, więc pociąg czeka przed semaforem najw
 pociągu z drugiej linii (maks. ok. 16.1 + 4.4 + 1 s). Nie ma zagłodzenia: każdy pociąg z drugiej linii
 w końcu wyjeżdża, a nowe pociągi powstają dopiero po wpuszczeniu poprzedniego.
 
-## 6. Samochody
+## 6. Przejazdy H1 i V1
+
+### Diagram stanów przejazdu
+
+    OPEN --(nadszedł czas rezerwacji)--> WARN --(>= 3 s i strefa pusta)--> CLOSING
+      ^                                                                       |
+      |                                                                   (>= 1,5 s)
+      |                                                                       v
+    OPEN <--(>= 1,5 s)-- OPENING <--(pociąg zjechał, brak rezerwacji)-- CLOSED
+
+Sterownik (osobny wątek) co ok. 20 ms (`Monitor.Wait(Zamek, 20)`) sprawdza, czy pora na następny stan.
+Każda zmiana: zapis `XING` pod blokadą i `PulseAll` (budzi auta czekające przed przejazdem).
+
+### Dopuszczenie pociągu (z przejazdem)
+
+    pociąg gotowy --> czeka, aż linia wolna --> plan tA:
+         ostrzegaj = najwcześniej(tA + dojazd do przejazdu - 7 s)     (auta muszą zjechać)
+         tA = ostrzegaj + 7 s - dojazd
+         przesuń tA, jeśli okno w D koliduje z drugą linią   (powtarzaj, aż oba OK)
+    --> Rezerwuj(ostrzegaj) --> czekaj do tA przed semaforem --> TRAIN_SPAWN, jazda
+
+- WARN zaczyna się **7 s** przed dojazdem pociągu: 3 s WARN + 1,5 s CLOSING + 2,5 s zapasu.
+  Pociąg wjeżdża przy CLOSED (R05), a od WARN do wjazdu pociągu mija 7 s < 12 s (R07).
+- Czas jazdy od semafora do strefy przejazdu bywa krótszy niż 7 s - wtedy pociąg czeka przed
+  semaforem, a przejazd już ostrzega:
+
+| Linia, kierunek | do przejazdu [px] | przy 450 px/s | przy 250 px/s |
+|---|---|---|---|
+| LH `+` -> H1 | 1364.2 - 950.2 = 414.0 | 0.92 s | 1.66 s |
+| LH `-` -> H1 | 5316.8 - 1734.3 = 3582.5 | 7.96 s | 14.33 s |
+| LV `+` -> V1 | 1778.0 - 950.0 = 828.0 | 1.84 s | 3.31 s |
+| LV `-` -> V1 | 4250.0 - 2150.0 = 2100.0 | 4.67 s | 8.40 s |
+
+### Dopuszczenie samochodu ("nie wjeżdżaj, jeśli nie zjedziesz", F3)
+
+Auto staje na linii zatrzymania (10 px przed strefą) i wjeżdża tylko, gdy jednocześnie:
+1. za strefą jest miejsce na całe auto: tył poprzednika >= koniec strefy + 150 + 20 px
+   (korek ani awaria dalej nie uwięzi auta na torach);
+2. przejazd jest OPEN i nie ma w nim pociągu;
+3. auto zjedzie co najmniej 1 s przed planowanym CLOSING (= WARN + 3 s).
+
+Najdłuższa strefa przejazdu dla aut: H1 na pasie B, 200.3 px. Najgorszy czas opuszczenia
+(najwolniejsze auto, k = 1, 50 px/s): (200.3 + 10 + 150) / 50 = **7.2 s** (+0,5 s zapasu) < 9 s (R08).
+
+## 7. Zwężenie W
+
+### Diagram stanów
+
+    PUSTE --(wjazd A)--> JEDZIE A (1-3 auta) --(wszyscy zjechali)--> PUSTE
+    PUSTE --(wjazd B)--> JEDZIE B (1-3 auta) --(wszyscy zjechali)--> PUSTE
+
+- Wjazd z kierunku X, gdy: W puste albo jedzie tam X i jest < 3 aut (R12);
+  oraz nie wjechały już 2 auta z rzędu z X, gdy ktoś czeka z drugiej strony (R13).
+- Gdy W się opróżni, a ktoś czeka z drugiej strony - kierunek przechodzi na drugą stronę.
+- Do W wjeżdża się tylko z miejscem za strefą albo w kolumnie za autem, które już jest w W -
+  auto nie utknie w W przez kolejkę do przejazdu H1.
+- Długość W: A 1781.6 px, B 1648.0 px; najwolniejsze auto przejeżdża ok. 39 s. W testach najdłuższe
+  czekanie przed W ok. 60 s (< 90 s).
+
+## 8. Samochody
 
 - Pas ma listę aut w kolejności (pierwsze = najdalej). Kolejność się nie zmienia, więc nie ma wyprzedzania.
 - Krok ruchu (co 10 ms, pod `Pas.Zamek`): nowa pozycja = poprzednia + vmax * czas,
@@ -132,7 +203,7 @@ w końcu wyjeżdża, a nowe pociągi powstają dopiero po wpuszczeniu poprzednie
 - **Brak zagłodzenia:** `Semafor` jest FIFO (bilety), więc nikt nie czeka w nieskończoność na miejsce;
   na pasie auto czeka tylko na poprzednika, który zawsze w końcu jedzie dalej albo wyjeżdża.
 
-## 7. Log i migawki
+## 9. Log i migawki
 
 - Log JSON Lines pisze jeden wątek `Logger` (T7). Producenci wkładają gotowe linie do
   `BuforOgraniczony<string>` (pojemność 1000); gdy bufor jest pełny, producent czeka w `Monitor.Wait`,
@@ -148,10 +219,10 @@ w końcu wyjeżdża, a nowe pociągi powstają dopiero po wpuszczeniu poprzednie
 - **Regularność (R16):** wątek migawek śpi `Monitor.Wait` maks. 20 ms realnych, podzielone przez mnożnik.
   Program ustawia timer systemu na 1 ms (`timeBeginPeriod`), a wątek migawek ma wyższy priorytet.
 
-## 8. Znalezione błędy współbieżności
+## 10. Znalezione błędy współbieżności
 
 | # | Objaw | Przyczyna | Poprawka | Commit |
 |---|---|---|---|---|
-| 1 | przy x20 przerwy między SNAP ok. 300 ms (R16) | Windows budzi wątki co ok. 15.6 ms, przy x20 to ok. 310 ms symulacji | `timeBeginPeriod(1)` + wyższy priorytet wątku migawek | (uzupełnić po commicie) |
-| 2 | rzadko prędkość auta w migawce > vmax (R02) | auto aktualizowało pozycję między odczytem czasu migawki a odczytem pasu - migawka widziała pozycję "z przyszłości" | migawka liczy pozycję z poprzedniego odcinka ruchu, gdy `t` jest sprzed ostatniej aktualizacji | (uzupełnić po commicie) |
-| 3 | | | | |
+| 1 | przy x20 przerwy między SNAP ok. 300 ms (R16) | Windows budzi wątki co ok. 15.6 ms, przy x20 to ok. 310 ms symulacji | `timeBeginPeriod(1)` + wyższy priorytet wątku migawek | `8ee212c` |
+| 2 | rzadko prędkość auta w migawce > vmax (R02) | auto aktualizowało pozycję między odczytem czasu migawki a odczytem pasu - migawka widziała pozycję "z przyszłości" | migawka liczy pozycję z poprzedniego odcinka ruchu, gdy `t` jest sprzed ostatniej aktualizacji | `edc9d91` |
+| 3 | auto czekało przed W 106 s (R13) | auta A wjeżdżały do W, choć za W stała kolejka do zamkniętego H1 - utykały w W, druga strona czekała | wjazd do W tylko z miejscem za strefą (albo w kolumnie), seria max 2 | commit K3 |

@@ -2,6 +2,28 @@
 
 Wersje według SemVer. Numer wersji jest widoczny w oknie programu i w zdarzeniu `CONFIG` (pole `version`).
 
+## [0.3.0] - 2026-12-07 (tag k3)
+
+### Dodane
+- przejazdy H1 i V1: automat OPEN -> WARN -> CLOSING -> CLOSED -> OPENING, osobny wątek sterownika
+  na każdy przejazd, migające światła 2 Hz i animowane szlabany (F5; R03-R07);
+- zasada "nie wjeżdżaj, jeśli nie zjedziesz": auto wjeżdża tylko przy OPEN, z miejscem za strefą
+  i zdąży zjechać przed planowanym zamknięciem (F3; R08);
+- dyspozytor planuje wjazd pociągu z wyprzedzeniem 7 s i rezerwuje przejazd (F4, F5);
+- zwężenie W: jeden kierunek naraz, pojemność 3, seria max 2 gdy druga strona czeka, `W_WAIT` (F8; R12, R13);
+- przycisk Awaria: losowe auto poza strefami staje na 5-15 s, `BREAKDOWN` / `REPAIRED` (F9);
+- panel: pauza / wznowienie (własne `ZdarzeniePauzy`), mnożnik x1-x20, liczniki na żywo (F10);
+- `config.json`: mapa, ziarno, liczba aut, cel, mnożnik (F11);
+- `ZAGROZENIA.md`, `SECURITY.md`, SBOM CycloneDX (`docs/sbom/sbom.json`).
+
+### Zmienione
+- strefa W w `mapa.json` obejmuje cały zjazd kierunku A na pas B (A czekający przed W nie stoi na pasie B).
+
+### Poprawione
+- R13: auto czekało przed W ponad 90 s - auta A utykały w W przez kolejkę do przejazdu H1.
+  Teraz do W wjeżdża się tylko z miejscem za strefą (albo w kolumnie za autem, które już jest w W),
+  a seria z jednej strony to najwyżej 2 auta.
+
 ## [0.2.0] - 2026-12-07 (tag k2)
 
 ### Dodane

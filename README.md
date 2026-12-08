@@ -11,8 +11,10 @@ synchronizacja wyłącznie przez `lock` / `Monitor`, `Interlocked`, `Volatile` i
 
 1. Otworzyć `Project.slnx` w Visual Studio 2022 (lub nowszym), .NET 8.
 2. Uruchomić projekt `Przejazd` (F5 albo Ctrl+F5).
-3. Po zamknięciu okna log symulacji jest w `Przejazd\bin\<Debug|Release>\net8.0-windows7.0\symulacja.jsonl`.
-4. Sprawdzenie logu walidatorem:
+3. Ustawienia w `Przejazd/config.json` (ziarno, liczba aut 10-40, cel, mnożnik startowy).
+   Symulacja kończy się sama po wyjeździe `cel` samochodów (w tytule okna: "symulacja zakonczona").
+4. Po zamknięciu okna log symulacji jest w `Przejazd\bin\<Debug|Release>\net8.0-windows7.0\symulacja.jsonl`.
+5. Sprawdzenie logu walidatorem:
 
        dotnet run -c Release --project Walidator -- symulacja.jsonl
 
@@ -30,7 +32,14 @@ synchronizacja wyłącznie przez `lock` / `Monitor`, `Interlocked`, `Volatile` i
 | `Przejazd/Semafor.cs` | własny semafor zliczający, sprawiedliwy FIFO (bilety) (T2) |
 | `Przejazd/Pas.cs` | pas ruchu A albo B: lista samochodów w kolejności, własny monitor (T5) |
 | `Przejazd/Samochod.cs` | wątek samochodu: jazda za poprzednikiem bez kolizji (F2) |
-| `Przejazd/Generator.cs` | wątek generatora samochodów, koniec po 50 wyjazdach (F2, F12) |
+| `Przejazd/Generator.cs` | wątek generatora samochodów, awarie, koniec po 50 wyjazdach (F2, F9, F12) |
+| `Przejazd/PrzejazdKolejowy.cs` | przejazd H1 / V1: automat stanów i wątek sterownika (F3, F5) |
+| `Przejazd/Zwezenie.cs` | zwężenie W: ruch wahadłowy, pojemność 3, bez zagłodzenia (F8) |
+| `Przejazd/ZdarzeniePauzy.cs` | własne zdarzenie do pauzowania wątków (T2, F10) |
+| `Przejazd/Konfiguracja.cs`, `Przejazd/config.json` | konfiguracja: mapa, ziarno, obciążenie, mnożnik (F11) |
+| `ZAGROZENIA.md` | analiza zagrożeń (L2) |
+| `SECURITY.md` | zgłaszanie błędów i podatności (L5) |
+| `docs/sbom/sbom.json` | wykaz składników (SBOM, CycloneDX) (L4) |
 | `narzedzia/buduj_mape.py` | skrypt, którym zmierzono geometrię mapy 7 i wygenerowano `mapa.json` |
 | `docs/dokument_projektowy.md` | dokument projektowy (zasoby, hierarchia blokad, obliczenia) |
 
@@ -44,9 +53,9 @@ oraz zapisuje log zdarzeń, który można sprawdzić walidatorem.
 sygnalizacją ani ruchem pojazdów. Nie jest to system czasu rzeczywistego i nie ma żadnych
 certyfikatów bezpieczeństwa.
 
-**Znane ograniczenia (stan na wersję 0.2.0):**
-- przejazdy ze szlabanami (H1, V1) i zwężenie W są w trakcie realizacji (etap K3) - na razie
-  samochody nie zatrzymują się przed torami i w zwężeniu jadą bez ruchu wahadłowego;
+**Znane ograniczenia (stan na wersję 0.3.0):**
+- w zwężeniu W z jednego kierunku przejeżdżają najwyżej 2 auta z rzędu, gdy druga strona czeka
+  (regulamin pozwala na 5) - kosztem przepustowości, żeby nikt nie czekał dłużej niż 90 s;
 - na jednej linii kolejowej jest jednocześnie najwyżej jeden pociąg (prostsze, ale zmniejsza ruch);
 - przy mnożniku x20 odstępy migawek zależą od tego, jak szybko system budzi wątki; program prosi
   Windows o dokładność timera 1 ms, ale przy bardzo obciążonym komputerze odstęp może wyjść większy
@@ -60,14 +69,22 @@ Program nie obiecuje więcej, niż pokazuje walidator na logu z danego uruchomie
 Przy projekcie korzystałem z asystenta AI (Claude). AI:
 - pomagało rozplanować projekt na etapy i tłumaczyło pojęcia (monitor, producent-konsument,
   warunki Coffmana, zegar symulacji);
-- wygenerowało kod klas `Pociag`, `Dyspozytor`, `Migawki`, `Semafor`, `Pas`, `Samochod`, `Generator`
-  oraz skrypt `narzedzia/buduj_mape.py`,
+- wygenerowało kod klas `Pociag`, `Dyspozytor`, `Migawki`, `Semafor`, `Pas`, `Samochod`, `Generator`,
+  `PrzejazdKolejowy`, `Zwezenie`, `ZdarzeniePauzy`, `Konfiguracja` oraz skrypt `narzedzia/buduj_mape.py`,
   który zmierzył geometrię mapy 7 (`mapa.json`);
 - pomagało szukać błędów (np. przerwy między migawkami przy x20).
 
 Klasy `ZegarSymulacji`, `BuforOgraniczony`, `Logger`, `Mapa` oraz okno WPF przepisywałem ręcznie
 z wyjaśnieniami AI. Cały kod przeanalizowałem; za kod odpowiadam ja, nie narzędzie.
 Każdy fragment w kodzie ma komentarz `ZADANIE` (które wymaganie realizuje) i `WYJASNIENIE`.
+
+## Zależności (SBOM)
+
+Program używa tylko biblioteki standardowej .NET 8 (WPF, `System.Text.Json`) - bez pakietów NuGet.
+SBOM wygenerowany narzędziem `dotnet CycloneDX` (`docs/sbom/sbom.json`):
+
+    dotnet tool install --global CycloneDX
+    dotnet-CycloneDX Przejazd/Przejazd.csproj --output docs/sbom --filename sbom.json --output-format Json
 
 ## Licencja
 

@@ -11,7 +11,8 @@ OFF = 83                                        # srodek pasa = 1/4 szerokosci d
 TOR_LV_X, TOR_LH_Y = 192, 2270                  # osie torow
 TOR_POL = 79                                    # pol szerokosci torowiska (z podkladami)
 MARG = 20                                       # margines strefy przejazdu
-W_X0, W_X1 = 1150, 2450                         # zwezenie (zapora ok. 1255-2345 + pacholki)
+W_X0, W_X1 = 1150, 2450                         # A jedzie po pasie B miedzy tymi x (zapora ok. 1255-2345)
+STREFA_W = (1003 - 1, 2650 + 1)                 # strefa W: od poczatku do konca zjazdu A na pas B
 W = 4267; H = 3200
 
 
@@ -82,7 +83,7 @@ def przedzialy(p, w_strefie, krok=2.0):
 
 strefa_V1 = lambda x, y: TOR_LV_X - TOR_POL - MARG <= x <= TOR_LV_X + TOR_POL + MARG and 700 < y < 1250
 strefa_H1 = lambda x, y: TOR_LH_Y - TOR_POL - MARG <= y <= TOR_LH_Y + TOR_POL + MARG and x > 300
-strefa_W = lambda x, y: W_X0 <= x <= W_X1 and 1600 < y < 2050
+strefa_W = lambda x, y: STREFA_W[0] <= x <= STREFA_W[1] and 1600 < y < 2050
 strefa_D = lambda x, y: (TOR_LV_X - TOR_POL - MARG <= x <= TOR_LV_X + TOR_POL + MARG and
                          TOR_LH_Y - TOR_POL - MARG <= y <= TOR_LH_Y + TOR_POL + MARG)
 widok = lambda x, y: 0 <= x <= W and 0 <= y <= H

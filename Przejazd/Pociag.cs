@@ -64,17 +64,25 @@ namespace Przejazd
             double[] widok = Tor.Strefy[Tor.Nazwa];
             while (!dyspozytor.Koniec)
             {
+                dyspozytor.Pauza.Czekaj();
                 long t = zegar.Teraz;
                 double przod = Przod(t), tyl = Tyl(t);
                 foreach (var strefa in Tor.Strefy)
                 {
-                    if (strefa.Key == "H1" || strefa.Key == "V1") continue;  // przejazdy dodamy pozniej
                     double a = strefa.Value[0], b = strefa.Value[1];
                     bool wStrefie = Kierunek > 0 ? (przod >= a && tyl <= b) : (przod <= b && tyl >= a);
+                    // ZADANIE: F5, R05 (przejazd: wjazd i zjazd zglaszam sterownikowi, on zapisuje do logu)
+                    dyspozytor.Przejazdy.TryGetValue(strefa.Key, out PrzejazdKolejowy? przejazd);
                     if (wStrefie && wStrefach.Add(strefa.Key))
-                        logger.Zapisz("ENTER", ",\"obj\":\"" + Id + "\",\"zone\":\"" + strefa.Key + "\"");
+                    {
+                        if (przejazd != null) przejazd.PociagWjezdza(Id);
+                        else logger.Zapisz("ENTER", ",\"obj\":\"" + Id + "\",\"zone\":\"" + strefa.Key + "\"");
+                    }
                     else if (!wStrefie && wStrefach.Remove(strefa.Key))
-                        logger.Zapisz("LEAVE", ",\"obj\":\"" + Id + "\",\"zone\":\"" + strefa.Key + "\"");
+                    {
+                        if (przejazd != null) przejazd.PociagWyjechal(Id);
+                        else logger.Zapisz("LEAVE", ",\"obj\":\"" + Id + "\",\"zone\":\"" + strefa.Key + "\"");
+                    }
                 }
                 bool wyjechal = Kierunek > 0 ? tyl > widok[1] : tyl < widok[0];
                 if (wyjechal)

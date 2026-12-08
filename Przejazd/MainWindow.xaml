@@ -8,8 +8,15 @@
         Title="Przejazd kolejowy 2.0" Height="700" Width="1000">
         <DockPanel>
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="5">
-            <TextBlock x:Name="Wersja" Text="v0.2.0" Margin="5"></TextBlock>
+            <TextBlock x:Name="Wersja" Text="v0.3.0" Margin="5"></TextBlock>
             <Button Content="Nakladka" Click="PrzelaczNaklad" Margin="5,0" Padding="8,2"/>
+            <Button x:Name="PrzyciskPauza" Content="Pauza" Click="PrzelaczPauze" Margin="5,0" Padding="8,2"/>
+            <Button Content="Awaria" Click="ZrobAwarie" Margin="5,0" Padding="8,2"/>
+            <TextBlock Text="Mnoznik:" Margin="10,5,2,5"/>
+            <Slider x:Name="SuwakMnoznik" Minimum="1" Maximum="20" Value="1" Width="120"
+                    IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="ZmienMnoznik" VerticalAlignment="Center"/>
+            <TextBlock x:Name="TekstMnoznik" Text="x1" Margin="5" Width="30"/>
+            <TextBlock x:Name="Liczniki" Margin="10,5" Text=""/>
         </StackPanel>
 
         <Viewbox Stretch="Uniform">

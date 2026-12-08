@@ -8,11 +8,13 @@ namespace Przejazd
     //              CEL samochodow przestaje tworzyc nowe i czeka, az wszystkie zjada z mapy
     public class Generator
     {
-        public const int MAKS_AUT = 15;      // ile aut naraz na mapie (R14 wymaga >= 10)
-        public const int CEL = 50;           // po tylu wyjazdach koniec (R15)
+        int MAKS_AUT;                        // ile aut naraz na mapie (R14 wymaga >= 10), z config.json
+        int CEL;                             // po tylu wyjazdach koniec (R15), z config.json
 
         public Dictionary<string, Pas> Pasy = new Dictionary<string, Pas>();
-        Semafor miejsca = new Semafor(MAKS_AUT);
+        Dictionary<string, List<Bramka>> bramki = new Dictionary<string, List<Bramka>>();
+        Semafor miejsca;
+        ZdarzeniePauzy pauza;
         object zamek = new object();         // chroni liczniki i flage koniec
         bool koniec = false;
         int utworzone = 0, wyjechaly = 0, naMapie = 0;
@@ -21,16 +23,34 @@ namespace Przejazd
         ZegarSymulacji zegar;
         Logger logger;
         Random rnd;
+        Random rndAwarie;                    // osobne ziarno: awarie nie zmieniaja ciagu losowan aut (F11)
         Thread watek;
         Action poKoncu;                      // co zrobic, gdy wszystkie auta zjada (zakonczenie symulacji)
 
         public Generator(ZegarSymulacji zegar, Logger logger, Dictionary<string, Sciezka> sciezki,
-                         int ziarno, Action poKoncu)
+                         Konfiguracja konf, Dictionary<string, PrzejazdKolejowy> przejazdy,
+                         Zwezenie zwezenie, ZdarzeniePauzy pauza, Action poKoncu)
         {
-            this.zegar = zegar; this.logger = logger; this.poKoncu = poKoncu;
-            rnd = new Random(ziarno);
-            Pasy["A"] = new Pas(sciezki["A"]);
-            Pasy["B"] = new Pas(sciezki["B"]);
+            this.zegar = zegar; this.logger = logger; this.poKoncu = poKoncu; this.pauza = pauza;
+            MAKS_AUT = konf.maksAut; CEL = konf.cel;
+            miejsca = new Semafor(MAKS_AUT);
+            rnd = new Random(konf.ziarno);
+            rndAwarie = new Random(konf.ziarno + 1);
+            foreach (string k in new[] { "A", "B" })
+            {
+                Pasy[k] = new Pas(sciezki[k]);
+                // WYJASNIENIE: strefy na drodze tego pasa, posortowane po kolei (po linii zatrzymania)
+                var lista = new List<Bramka>();
+                foreach (var strefa in sciezki[k].Strefy)
+                {
+                    var b = new Bramka { Nazwa = strefa.Key, Stop = sciezki[k].Stop[strefa.Key], Koniec = strefa.Value[1] };
+                    if (strefa.Key == "W") b.Zwezenie = zwezenie;
+                    else b.Przejazd = przejazdy[strefa.Key];
+                    lista.Add(b);
+                }
+                lista.Sort((x, y) => x.Stop.CompareTo(y.Stop));
+                bramki[k] = lista;
+            }
             watek = new Thread(Pracuj);
             watek.Name = "Generator";
             watek.Start();
@@ -79,7 +99,7 @@ namespace Przejazd
 
                 string id;
                 lock (zamek) { utworzone++; naMapie++; id = "C" + utworzone; }
-                var auto = new Samochod(id, pas, poziom, zegar, logger, this);
+                var auto = new Samochod(id, pas, poziom, bramki[pas.Sciezka.Nazwa], zegar, logger, this, pauza);
 
                 // WYJASNIENIE: najpierw log (bez zadnej blokady pasa - hierarchia: logger -> pas),
                 //              potem dopisuje auto do pasa. Wjazd dalej wolny, bo tylko generator dodaje auta
@@ -107,6 +127,34 @@ namespace Przejazd
                 if (koniec) return;
             }
             poKoncu();
+        }
+
+        // ZADANIE: F9 (awaria: losowe auto poza strefami staje na 5-15 s)
+        // WYJASNIENIE: wybieram losowe auto, ktore nie jest w zadnej strefie i nie stoi juz zepsute.
+        //              Auta za nim po prostu stana w kolejce; na przejazd i tak nikt nie wjedzie
+        //              bez miejsca za strefa (F3), wiec awaria nie zablokuje nikogo na torach
+        public void Awaria()
+        {
+            Samochod? wybrany = null;
+            long ile = 0;
+            lock (rndAwarie)
+            {
+                var kandydaci = new List<(Pas, Samochod)>();
+                foreach (Pas p in Pasy.Values)
+                    lock (p.Zamek)
+                        foreach (Samochod s in p.Auta)
+                            if (!s.WStrefie && s.AwariaDo == 0) kandydaci.Add((p, s));
+                if (kandydaci.Count == 0) return;
+                var (pas, auto) = kandydaci[rndAwarie.Next(kandydaci.Count)];
+                ile = rndAwarie.Next(5000, 15001);
+                lock (pas.Zamek)
+                {
+                    if (auto.WStrefie || auto.AwariaDo != 0) return;
+                    auto.AwariaDo = zegar.Teraz + ile;
+                }
+                wybrany = auto;
+            }
+            logger.Zapisz("BREAKDOWN", ",\"id\":\"" + wybrany.Id + "\"");
         }
 
         // WYJASNIENIE: wola to samochod, ktory zjechal z mapy

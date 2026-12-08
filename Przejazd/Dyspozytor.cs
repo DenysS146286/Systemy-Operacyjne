@@ -21,9 +21,15 @@ namespace Przejazd
         List<Pociag> wszystkie = new List<Pociag>();
         const long ZAPAS_D = 1000;                   // ms odstepu miedzy pociagami w D
 
-        public Dyspozytor(ZegarSymulacji zegar, Logger logger, Dictionary<string, Sciezka> sciezki, int ziarno)
+        public Dictionary<string, PrzejazdKolejowy> Przejazdy;
+        public ZdarzeniePauzy Pauza;
+        public int CzekaNaSemaforze = 0;             // do licznika w panelu (F10)
+
+        public Dyspozytor(ZegarSymulacji zegar, Logger logger, Dictionary<string, Sciezka> sciezki, int ziarno,
+                          Dictionary<string, PrzejazdKolejowy> przejazdy, ZdarzeniePauzy pauza)
         {
             this.zegar = zegar; this.logger = logger; this.sciezki = sciezki;
+            Przejazdy = przejazdy; Pauza = pauza;
             rnd = new Random(ziarno);
             watek = new Thread(Pracuj);
             watek.Name = "Dyspozytor";
@@ -49,24 +55,48 @@ namespace Przejazd
                 licznik++;
                 var p = new Pociag("T" + licznik, sciezki[linia], kierunek, v, dlugosc, zegar, logger, this);
 
-                // ZADANIE: F4, F6, F7 (pociag czeka tylko przed semaforem, poza mapa)
-                // WYJASNIENIE: czekam, az linia bedzie wolna (F7) i przejazd przez D nie zderzy sie
-                //              z pociagiem na drugiej linii (F6). Monitor.Wait - bez aktywnego czekania (T4)
+                // ZADANIE: F4, F7 (pociag czeka tylko przed semaforem, poza mapa; linia jednotorowa)
+                // WYJASNIENIE: najpierw czekam, az linia bedzie wolna. Monitor.Wait - bez aktywnego czekania (T4)
                 lock (Zamek)
                 {
-                    while (true)
-                    {
-                        if (koniec || stopNowych) return;
-                        long t = zegar.Teraz;
-                        if (!LiniaZajeta(linia) && !KolizjaWD(p, t))
-                        {
-                            p.Ustaw(t);
-                            Pociagi.Add(p);
-                            wszystkie.Add(p);
-                            break;
-                        }
+                    CzekaNaSemaforze = 1;
+                    while (!koniec && !stopNowych && LiniaZajeta(linia))
                         Monitor.Wait(Zamek, 20);
-                    }
+                    if (koniec || stopNowych) return;
+                }
+
+                // ZADANIE: F3, F5, F6 (przewidywanie: kiedy wpuscic pociag)
+                // WYJASNIENIE: pociag nie moze zwolnic, wiec planuje z gory chwile wjazdu tA tak, zeby:
+                //   - przejazd zaczal ostrzegac (WARN) 7 s przed dojazdem pociagu i zdazyl sie zamknac,
+                //     a auta juz wpuszczone na przejazd zdazyly zjechac (NajwczesniejszeOstrzezenie);
+                //   - okno czasu w D nie nachodzilo na pociag z drugiej linii (PrzesuniecieD).
+                //   Powtarzam, az oba warunki sa spelnione, potem rezerwuje przejazd i czekam do tA
+                PrzejazdKolejowy przejazd = linia == "LH" ? Przejazdy["H1"] : Przejazdy["V1"];
+                long doPrzejazdu = (long)(DoStrefy(p, przejazd.Nazwa) / v * 1000);
+                long tA = zegar.Teraz + 100;
+                long ostrzegaj;
+                while (true)
+                {
+                    long chce = Math.Max(tA + doPrzejazdu - PrzejazdKolejowy.WYPRZEDZENIE, zegar.Teraz + 50);
+                    ostrzegaj = przejazd.NajwczesniejszeOstrzezenie(chce);
+                    tA = Math.Max(tA, ostrzegaj + PrzejazdKolejowy.WYPRZEDZENIE - doPrzejazdu);
+                    long przesun;
+                    lock (Zamek) { przesun = PrzesuniecieD(p, tA); }
+                    if (przesun == 0) break;
+                    tA += przesun;
+                }
+                przejazd.Rezerwuj(ostrzegaj);
+                if (!CzekajDo(tA))
+                {
+                    przejazd.Anuluj();
+                    return;
+                }
+                lock (Zamek)
+                {
+                    p.Ustaw(zegar.Teraz);
+                    Pociagi.Add(p);
+                    wszystkie.Add(p);
+                    CzekaNaSemaforze = 0;
                 }
 
                 // WYJASNIENIE: logger wolam juz POZA Zamek (hierarchia blokad: logger -> Zamek, nigdy odwrotnie)
@@ -88,17 +118,28 @@ namespace Przejazd
 
         // ZADANIE: F6, R09 (w D najwyzej jeden pociag)
         // WYJASNIENIE: predkosc jest stala, wiec od razu wiem, kiedy pociag bedzie w D.
-        //              Jesli jego okno czasu w D nachodzi na okno pociagu z drugiej linii - czeka
-        bool KolizjaWD(Pociag nowy, long t)
+        //              Jesli jego okno czasu w D nachodzi na okno pociagu z drugiej linii,
+        //              zwracam, o ile ms trzeba przesunac wjazd (0 = nie trzeba)
+        long PrzesuniecieD(Pociag nowy, long t)
         {
             var (od1, do1) = OknoD(nowy.Tor, nowy.Kierunek, nowy.V, nowy.Dlugosc, t);
+            long przesun = 0;
             foreach (Pociag p in Pociagi)
             {
                 if (p.Tor.Nazwa == nowy.Tor.Nazwa) continue;
                 var (od2, do2) = OknoD(p.Tor, p.Kierunek, p.V, p.Dlugosc, p.T0);
-                if (od1 < do2 + ZAPAS_D && od2 < do1 + ZAPAS_D) return true;
+                if (od1 < do2 + ZAPAS_D && od2 < do1 + ZAPAS_D)
+                    przesun = Math.Max(przesun, do2 + ZAPAS_D - od1 + 1);
             }
-            return false;
+            return przesun;
+        }
+
+        // WYJASNIENIE: ile px od semafora do poczatku strefy (w kierunku jazdy)
+        double DoStrefy(Pociag p, string strefa)
+        {
+            double a = p.Tor.Strefy[strefa][0], b = p.Tor.Strefy[strefa][1];
+            double start = p.Kierunek > 0 ? p.Tor.Semafor["+"] : p.Tor.Semafor["-"];
+            return p.Kierunek > 0 ? a - start : start - b;
         }
 
         // WYJASNIENIE: od kiedy do kiedy pociag wpuszczony w chwili t0 zajmuje D

@@ -17,7 +17,11 @@ namespace Przejazd
         Generator generator;
         object stanKonca = new object();   // chroni flage zakonczone (END zapisujemy dokladnie raz)
         bool zakonczone = false;
-        const string WERSJA = "0.2.0";
+        const string WERSJA = "0.3.0";
+        Konfiguracja konf;
+        ZdarzeniePauzy pauza = new ZdarzeniePauzy();
+        Dictionary<string, PrzejazdKolejowy> przejazdy = new Dictionary<string, PrzejazdKolejowy>();
+        Zwezenie zwezenie;
 
         // ZADANIE: R16 (SNAP co najwyzej co 250 ms, takze przy x20)
         // WYJASNIENIE: Windows domyslnie budzi watki co ok. 15,6 ms. Przy x20 to ok. 310 ms symulacji.
@@ -34,19 +38,29 @@ namespace Przejazd
             sciezki = Mapa.Wczytaj("mapa.json");
             RysujNaklad();
 
+            // ZADANIE: F11 (konfiguracja z pliku: mapa, ziarno, obciazenie)
+            konf = Konfiguracja.Wczytaj("config.json");
+            zegar.Mnoznik = konf.mnoznik;
+            SuwakMnoznik.Value = konf.mnoznik;
+
             // ZADANIE: R00, L3 (pierwsze zdarzenie CONFIG z mapa, ziarnem i wersja)
             // WYJASNIENIE: walidator wymaga, zeby log zaczynal sie od CONFIG
             logger = new Logger(zegar, "symulacja.jsonl");
-            logger.Zapisz("CONFIG", ",\"map\":7,\"seed\":1,\"version\":\"" + WERSJA + "\"");
+            logger.Zapisz("CONFIG", ",\"map\":" + konf.mapa + ",\"seed\":" + konf.ziarno + ",\"version\":\"" + WERSJA + "\"");
             Wersja.Text = "v" + WERSJA;
+
+            // ZADANIE: F5, F8 (przejazdy H1, V1 z wlasnymi sterownikami i zwezenie W)
+            przejazdy["H1"] = new PrzejazdKolejowy("H1", zegar, logger);
+            przejazdy["V1"] = new PrzejazdKolejowy("V1", zegar, logger);
+            zwezenie = new Zwezenie(zegar, logger);
 
             // ZADANIE: F4 (pociagi)
             // WYJASNIENIE: dyspozytor sam w swoim watku tworzy i wpuszcza pociagi
-            dyspozytor = new Dyspozytor(zegar, logger, sciezki, 1);
+            dyspozytor = new Dyspozytor(zegar, logger, sciezki, konf.ziarno, przejazdy, pauza);
             migawki = new Migawki(zegar, logger, dyspozytor);
 
             // ZADANIE: F2, F12 (samochody; po 50 wyjazdach symulacja konczy sie sama)
-            generator = new Generator(zegar, logger, sciezki, 1, KoniecSymulacji);
+            generator = new Generator(zegar, logger, sciezki, konf, przejazdy, zwezenie, pauza, KoniecSymulacji);
             migawki.UstawGenerator(generator);
 
             // ZADANIE: F1, T1 (watek UI tylko rysuje, ok. 60 razy na sekunde)
@@ -121,6 +135,8 @@ namespace Przejazd
         {
             Pojazdy.Children.Clear();
             long t = zegar.Teraz;
+            RysujPrzejazdy(t);
+            RysujLiczniki();
 
             // ZADANIE: F1, F2 (samochod rysowany od tylu do przodu; kolor = poziom predkosci k)
             foreach (Pas pas in generator.Pasy.Values)
@@ -145,11 +161,102 @@ namespace Przejazd
             }
         }
 
+        // ZADANIE: F5 (migajace swiatla 2 Hz i animowany szlaban)
+        // WYJASNIENIE: przy kazdej strefie przejazdu na obu pasach rysuje szlaban (gruba linia w poprzek
+        //              pasa). Kolor: zielony OPEN, czerwony migajacy przy WARN/CLOSING/CLOSED/OPENING.
+        //              Szlaban "opada": jego dlugosc zalezy od tego, jak dawno zaczal sie CLOSING/OPENING
+        void RysujPrzejazdy(long t)
+        {
+            bool zapalone = (t / 250) % 2 == 0;   // 2 Hz: 250 ms swieci, 250 ms nie
+            foreach (PrzejazdKolejowy p in przejazdy.Values)
+            {
+                string stan;
+                long odKiedy;
+                lock (p.Zamek) { stan = p.Stan; odKiedy = p.OdKiedy; }
+                double opuszczenie = stan switch
+                {
+                    "OPEN" or "WARN" => 0,
+                    "CLOSING" => Math.Min(1, (t - odKiedy) / (double)PrzejazdKolejowy.SZLABAN_MS),
+                    "CLOSED" => 1,
+                    _ => 1 - Math.Min(1, (t - odKiedy) / (double)PrzejazdKolejowy.SZLABAN_MS),
+                };
+                Brush swiatlo = stan == "OPEN" ? Brushes.LimeGreen : (zapalone ? Brushes.Red : Brushes.DarkGray);
+                foreach (string pas in new[] { "A", "B" })
+                {
+                    Sciezka sc = sciezki[pas];
+                    double stop = sc.Stop[p.Nazwa];
+                    var (x, y) = sc.Punkt(stop);
+                    var (x2, y2) = sc.Punkt(stop + 5);
+                    double dx = x2 - x, dy = y2 - y, d = Math.Sqrt(dx * dx + dy * dy);
+                    double nx = -dy / d, ny = dx / d;         // kierunek w poprzek pasa
+                    var kolko = new Ellipse { Width = 50, Height = 50, Fill = swiatlo };
+                    Canvas.SetLeft(kolko, x + nx * 110 - 25);
+                    Canvas.SetTop(kolko, y + ny * 110 - 25);
+                    Pojazdy.Children.Add(kolko);
+                    if (opuszczenie > 0)
+                    {
+                        double dl = 90 * opuszczenie;
+                        Pojazdy.Children.Add(new Line
+                        {
+                            X1 = x + nx * 85, Y1 = y + ny * 85, X2 = x + nx * (85 - dl * 2), Y2 = y + ny * (85 - dl * 2),
+                            Stroke = Brushes.White, StrokeThickness = 22
+                        });
+                    }
+                }
+            }
+        }
+
+        // ZADANIE: F10 (liczniki na zywo)
+        int klatka = 0;
+        void RysujLiczniki()
+        {
+            if (++klatka % 10 != 0) return;      // wystarczy kilka razy na sekunde
+            Liczniki.Text = "Na mapie: " + generator.NaMapie + "   Wyjechaly: " + generator.Wyjechalo +
+                            "   Pociagi przed semaforem: " + dyspozytor.CzekaNaSemaforze +
+                            "   Najdluzej przed W: " + (zwezenie.NajdluzszeCzekanie / 1000.0).ToString("0.0") + " s";
+        }
+
+        // ZADANIE: F10 (pauza i wznowienie)
+        // WYJASNIENIE: zatrzymuje zegar symulacji i usypia watki pojazdow (ZdarzeniePauzy)
+        void PrzelaczPauze(object sender, RoutedEventArgs e)
+        {
+            if (zegar.Wstrzymany)
+            {
+                zegar.Wznow();
+                pauza.Ustaw(false);
+                PrzyciskPauza.Content = "Pauza";
+            }
+            else
+            {
+                pauza.Ustaw(true);
+                zegar.Pauza();
+                PrzyciskPauza.Content = "Wznow";
+            }
+        }
+
+        // ZADANIE: F10 (mnoznik predkosci x1..x20 w trakcie dzialania)
+        void ZmienMnoznik(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            zegar.Mnoznik = e.NewValue;
+            if (TekstMnoznik != null) TekstMnoznik.Text = "x" + (int)e.NewValue;
+        }
+
+        // ZADANIE: F9 (przycisk Awaria)
+        // WYJASNIENIE: watek UI tylko rysuje (F1), wiec awarie robi krotki osobny watek
+        void ZrobAwarie(object sender, RoutedEventArgs e)
+        {
+            var w = new Thread(generator.Awaria);
+            w.Name = "Awaria";
+            w.Start();
+        }
+
         // ZADANIE: F12 (zakonczenie po limicie: wszystkie pojazdy zjechaly, Join, END, zamkniecie logu)
         // WYJASNIENIE: wola to watek generatora, gdy 50 aut wyjechalo i mapa jest pusta
         void KoniecSymulacji()
         {
             dyspozytor.ZakonczLagodnie();
+            zwezenie.Zakoncz();
+            foreach (PrzejazdKolejowy p in przejazdy.Values) p.Zakoncz();
             migawki.Zakoncz();
             lock (stanKonca)
             {
@@ -173,9 +280,12 @@ namespace Przejazd
                 juzKoniec = zakonczone;
                 zakonczone = true;
             }
+            pauza.Zakoncz();
             dyspozytor.Zakoncz();
+            zwezenie.Zakoncz();
             generator.Zakoncz();
             if (juzKoniec) return;
+            foreach (PrzejazdKolejowy p in przejazdy.Values) p.Zakoncz();
             migawki.Zakoncz();
             logger.Zapisz("END", ",\"exited\":" + generator.Wyjechalo);
             logger.Zakoncz();
