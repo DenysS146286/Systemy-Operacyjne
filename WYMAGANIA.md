@@ -9,7 +9,7 @@ Szukanie w VS: Ctrl+Shift+F i wpisać np. `T7`.
 | F3 | nie wjeżdżaj, jeśli nie zjedziesz | `PrzejazdKolejowy.SprobujWjechac`, `Samochod.Wjedz` |
 | F5 | automat przejazdu, światła, szlabany | `PrzejazdKolejowy.Steruj`, `MainWindow.RysujPrzejazdy` |
 | F8 | zwężenie W | `Zwezenie.Wjedz`, `Zwezenie.Wyjedz` |
-| F9 | awaria | `Generator.Awaria`, `Samochod.Jedz` (AwariaDo) |
+| F9 | awaria i auto awaryjne | `Generator.Awaria`, `Generator.DodajAwaryjne`, `Samochod.Jedz` (AwariaDo, Awaryjne) |
 | F11 | konfiguracja JSON | `Konfiguracja`, `config.json` |
 | F4 | pociągi, stała prędkość, czekają tylko przed semaforem | `Pociag`, `Dyspozytor.Pracuj` |
 | F6 | w D najwyżej jeden pociąg | `Dyspozytor.KolizjaWD`, `OknoD` |
@@ -27,7 +27,7 @@ Szukanie w VS: Ctrl+Shift+F i wpisać np. `T7`.
 | R09 | jeden pociąg w D | `Dyspozytor.KolizjaWD` |
 | R10 | jednotorowość | `Dyspozytor.LiniaZajeta` |
 | R11 | stała prędkość pociągu | `Pociag.Przod` (wzór z czasu) |
-| R16 | SNAP co <= 250 ms | `Migawki.Pracuj` (co 100 ms) |
+| R16 | SNAP co <= 250 ms | `Migawki.Pracuj` (co 50 ms), `Logger.DopiszZalegleMigawki` (dopisuje brakujące) |
 | R03 | auto wjeżdża tylko przy OPEN | `PrzejazdKolejowy.SprobujWjechac` |
 | R04 | CLOSING tylko przy pustej strefie | `PrzejazdKolejowy.Steruj` (`auta.Count == 0`) |
 | R05 | pociąg wjeżdża tylko przy CLOSED | `Dyspozytor` (plan 7 s), `PrzejazdKolejowy.PociagWjezdza` |
@@ -38,7 +38,7 @@ Szukanie w VS: Ctrl+Shift+F i wpisać np. `T7`.
 | R13 | W: seria i brak zagłodzenia | `Zwezenie.Wjedz` (SERIA = 2) |
 | R01 | brak kolizji aut (odstęp >= 150 + 20) | `Samochod.Jedz` (granica) |
 | R02 | auto nie cofa się, prędkość <= vmax | `Samochod.Pozycja` |
-| R14 | >= 10 aut naraz | `Generator` (MAKS_AUT = 15) |
+| R14 | >= 10 aut naraz | `Generator` (maksAut = 15; drugi wjazd, gdy pierwszy zajęty) |
 | R15 | END, >= 50 aut wyjechało | `Generator.Pracuj`, `MainWindow.KoniecSymulacji` |
 
 ## Najczęstsze pytania na obronie

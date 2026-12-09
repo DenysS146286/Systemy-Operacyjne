@@ -2,6 +2,25 @@
 
 Wersje według SemVer. Numer wersji jest widoczny w oknie programu i w zdarzeniu `CONFIG` (pole `version`).
 
+## [1.0.0] - 2026-12-09 (tag final)
+
+### Dodane
+- przycisk "Auto awaryjne": nowe auto, które samo zepsuje się na drodze (poza strefami) na 5-15 s (F9);
+- plik konfiguracji podawany w linii poleceń; `config_obciazenie.json` (40 aut, x20) do testu T9;
+- log testu obciążeniowego T9 (`docs/test_obciazeniowy/`, 40 aut, x20, 11 min, walidator: 0 naruszeń)
+  i dokument projektowy w PDF (`docs/dokument_projektowy.pdf`).
+
+### Poprawione
+- R06: czas fazy przejazdu w logu bywał o kilka ms krótszy niż 3 s / 1,5 s - początek fazy
+  to teraz dokładnie czas zapisany w logu;
+- R16 w teście obciążeniowym: wyłączone dławienie procesu przez Windows 11 (timer 1 ms działa też,
+  gdy okno nie jest na wierzchu), krok ruchu 20 ms, rysowanie ok. 30 kl./s, wątek migawek z najwyższym priorytetem,
+  migawki co 50 ms zamiast 100 ms (zapas, gdy wątek się spóźni);
+- R02 w teście obciążeniowym: auto pamięta 16 ostatnich kroków ruchu, migawka bierze ten sprzed swojego czasu;
+- GC w trybie niskich opóźnień, wysoki priorytet procesu; logger przed każdym zdarzeniem dopisuje
+  brakujące migawki, gdy wątek migawek się spóźnił (`Logger.DopiszZalegleMigawki`);
+- R14: generator bierze drugi wjazd, gdy wylosowany jest zajęty (kolejka przed V1 tuż przy wjeździe A).
+
 ## [0.3.0] - 2026-12-07 (tag k3)
 
 ### Dodane

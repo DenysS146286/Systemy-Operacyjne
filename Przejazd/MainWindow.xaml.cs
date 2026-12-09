@@ -17,7 +17,7 @@ namespace Przejazd
         Generator generator;
         object stanKonca = new object();   // chroni flage zakonczone (END zapisujemy dokladnie raz)
         bool zakonczone = false;
-        const string WERSJA = "0.3.0";
+        const string WERSJA = "1.0.0";
         Konfiguracja konf;
         ZdarzeniePauzy pauza = new ZdarzeniePauzy();
         Dictionary<string, PrzejazdKolejowy> przejazdy = new Dictionary<string, PrzejazdKolejowy>();
@@ -29,17 +29,45 @@ namespace Przejazd
         [System.Runtime.InteropServices.DllImport("winmm.dll")]
         static extern uint timeBeginPeriod(uint ms);
 
+        // WYJASNIENIE: Windows 11 oszczedza energie i IGNORUJE timeBeginPeriod, gdy okno programu nie jest
+        //              na wierzchu (np. przy dlugim tescie w tle). Ta funkcja mowi systemowi: nie dlawic
+        //              tego procesu (ani timera, ani predkosci watkow)
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct DlawienieProcesu { public uint Version, ControlMask, StateMask; }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        static extern bool SetProcessInformation(IntPtr proces, int klasa, ref DlawienieProcesu info, int rozmiar);
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        static extern IntPtr GetCurrentProcess();
+
+        static void WylaczDlawienie()
+        {
+            // klasa 4 = ProcessPowerThrottling; maska 0x1 = predkosc watkow, 0x4 = ignorowanie rozdzielczosci timera;
+            // StateMask = 0 oznacza: te oszczedzanie WYLACZONE
+            var info = new DlawienieProcesu { Version = 1, ControlMask = 0x1 | 0x4, StateMask = 0 };
+            SetProcessInformation(GetCurrentProcess(), 4, ref info, System.Runtime.InteropServices.Marshal.SizeOf(info));
+        }
+
         public MainWindow()
         {
             InitializeComponent();
+            WylaczDlawienie();
             timeBeginPeriod(1);
+            // WYJASNIENIE: odsmiecanie pamieci (GC) zatrzymuje na chwile wszystkie watki; ten tryb unika
+            //              dlugich przerw. Wyzszy priorytet procesu - inne programy nie zabieraja procesora (R16)
+            System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
+            System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.High;
             // ZADANIE: rozdz. 2.1 (geometria z mapa.json)
             // WYJASNIENIE: wczytuje sciezki raz na starcie i rysuje nakladke (na razie ukryta)
             sciezki = Mapa.Wczytaj("mapa.json");
             RysujNaklad();
 
             // ZADANIE: F11 (konfiguracja z pliku: mapa, ziarno, obciazenie)
-            konf = Konfiguracja.Wczytaj("config.json");
+            // WYJASNIENIE: domyslnie config.json; inny plik mozna podac w linii polecen,
+            //              np. "Przejazd.exe config_obciazenie.json" (test obciazeniowy T9)
+            string[] argumenty = Environment.GetCommandLineArgs();
+            konf = Konfiguracja.Wczytaj(argumenty.Length > 1 ? argumenty[1] : "config.json");
             zegar.Mnoznik = konf.mnoznik;
             SuwakMnoznik.Value = konf.mnoznik;
 
@@ -131,8 +159,13 @@ namespace Przejazd
         //              od tylu do przodu, po ksztalcie toru
         Brush[] kolorAuta = { Brushes.Gray, Brushes.SteelBlue, Brushes.SeaGreen, Brushes.Goldenrod, Brushes.OrangeRed, Brushes.Crimson };
 
+        int klatkaRysowania = 0;
+
         void RysujPojazdy(object? sender, EventArgs e)
         {
+            // WYJASNIENIE: Rendering przychodzi ok. 60 razy/s; rysujemy co drugi raz (ok. 30 kl./s - minimum z F1),
+            //              zeby watek UI nie zabieral procesora watkom symulacji przy 40 autach i x20
+            if (++klatkaRysowania % 2 != 0) return;
             Pojazdy.Children.Clear();
             long t = zegar.Teraz;
             RysujPrzejazdy(t);
@@ -146,7 +179,10 @@ namespace Przejazd
                     foreach (Samochod s in pas.Auta)
                     {
                         double przod = s.Pozycja(t);
-                        Pojazdy.Children.Add(Linia(pas.Sciezka, przod - s.Dlugosc, przod, kolorAuta[s.Poziom], 80));
+                        // auto awaryjne: czarne; zepsute auto miga na pomaranczowo
+                        Brush kolor = s.Awaryjne ? Brushes.Black : kolorAuta[s.Poziom];
+                        if (s.AwariaDo > 0 && (t / 250) % 2 == 0) kolor = Brushes.Orange;
+                        Pojazdy.Children.Add(Linia(pas.Sciezka, przod - s.Dlugosc, przod, kolor, 80));
                     }
                 }
             }
@@ -247,6 +283,15 @@ namespace Przejazd
         {
             var w = new Thread(generator.Awaria);
             w.Name = "Awaria";
+            w.Start();
+        }
+
+        // ZADANIE: F9 (przycisk "Auto awaryjne")
+        // WYJASNIENIE: zamowienie przekazuje krotki osobny watek - watek UI tylko rysuje (F1)
+        void DodajAutoAwaryjne(object sender, RoutedEventArgs e)
+        {
+            var w = new Thread(generator.DodajAwaryjne);
+            w.Name = "AutoAwaryjne";
             w.Start();
         }
 

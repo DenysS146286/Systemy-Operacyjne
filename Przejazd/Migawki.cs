@@ -2,8 +2,8 @@ using System.Threading;
 
 namespace Przejazd
 {
-    // ZADANIE: R16 (SNAP regularnie, co najwyzej co 250 ms; robimy co 100 ms)
-    // WYJASNIENIE: osobny watek co 100 ms czasu symulacji zapisuje pozycje wszystkich pojazdow
+    // ZADANIE: R16 (SNAP regularnie, co najwyzej co 250 ms; robimy co 50 ms - zapas, gdy watek sie spozni)
+    // WYJASNIENIE: osobny watek co 50 ms czasu symulacji zapisuje pozycje wszystkich pojazdow
     public class Migawki
     {
         ZegarSymulacji zegar;
@@ -22,7 +22,8 @@ namespace Przejazd
             watek = new Thread(Pracuj);
             watek.Name = "Migawki";
             // WYJASNIENIE: wyzszy priorytet - system budzi ten watek szybciej niz pozostale (R16 przy x20)
-            watek.Priority = ThreadPriority.AboveNormal;
+            watek.Priority = ThreadPriority.Highest;
+            logger.UstawMigawki(PolaSnap);   // logger dopisze migawke sam, gdy ten watek sie spozni
             watek.Start();
         }
 
@@ -38,8 +39,8 @@ namespace Przejazd
                 long t = zegar.Teraz;
                 if (t >= nastepny)
                 {
-                    logger.Zapisz("SNAP", PolaSnap);
-                    nastepny = t + 100;
+                    long ostatnia = logger.ZapiszMigawke(PolaSnap);
+                    nastepny = ostatnia + 50;
                 }
 
                 int ms = (int)((nastepny - t) / zegar.Mnoznik);
@@ -94,6 +95,7 @@ namespace Przejazd
             lock (zamek)
             {
                 koniec = true;
+                logger.UstawMigawki(null);
                 Monitor.PulseAll(zamek);
             }
             watek.Join();

@@ -1,6 +1,6 @@
 # Dokument projektowy - Przejazd kolejowy 2.0, mapa 7
 
-Wersja dokumentu: v3 (etap K3). Autor: Denys Sydoruk.
+Wersja dokumentu: v4 (final, wersja programu 1.0.0). Autor: Denys Sydoruk.
 
 ## 1. Mapa 7 i geometria
 
@@ -167,6 +167,7 @@ Każda zmiana: zapis `XING` pod blokadą i `PulseAll` (budzi auta czekające prz
 ### Dopuszczenie samochodu ("nie wjeżdżaj, jeśli nie zjedziesz", F3)
 
 Auto staje na linii zatrzymania (10 px przed strefą) i wjeżdża tylko, gdy jednocześnie:
+
 1. za strefą jest miejsce na całe auto: tył poprzednika >= koniec strefy + 150 + 20 px
    (korek ani awaria dalej nie uwięzi auta na torach);
 2. przejazd jest OPEN i nie ma w nim pociągu;
@@ -190,7 +191,7 @@ Najdłuższa strefa przejazdu dla aut: H1 na pasie B, 200.3 px. Najgorszy czas o
 - Długość W: A 1781.6 px, B 1648.0 px; najwolniejsze auto przejeżdża ok. 39 s. W testach najdłuższe
   czekanie przed W ok. 60 s (< 90 s).
 
-## 8. Samochody
+## 8. Samochody, awarie i auto awaryjne
 
 - Pas ma listę aut w kolejności (pierwsze = najdalej). Kolejność się nie zmienia, więc nie ma wyprzedzania.
 - Krok ruchu (co 10 ms, pod `Pas.Zamek`): nowa pozycja = poprzednia + vmax * czas,
@@ -200,6 +201,9 @@ Najdłuższa strefa przejazdu dla aut: H1 na pasie B, 200.3 px. Najgorszy czas o
 - Generator: najwyżej 15 aut naraz (`Semafor`), nowe auto tylko gdy ostatnie auto na pasie odjechało
   od wjazdu co najmniej 150 + 20 px. Po wyjeździe 50 aut: `STOP_SPAWN`, czekanie aż mapa będzie pusta
   (także pociągi), `Join` wszystkich wątków, `END`.
+- **Awaria (F9):** przycisk "Awaria" psuje losowe auto poza strefami na 5-15 s. Przycisk "Auto awaryjne"
+  dodaje nowe auto (czarne), które samo zepsuje się w losowym miejscu drogi - też tylko poza strefami.
+  Auta za nim stoją w kolejce; dzięki zasadzie "miejsce za strefą" nikt nie zostaje na torach ani w W.
 - **Brak zagłodzenia:** `Semafor` jest FIFO (bilety), więc nikt nie czeka w nieskończoność na miejsce;
   na pasie auto czeka tylko na poprzednika, który zawsze w końcu jedzie dalej albo wyjeżdża.
 
@@ -217,12 +221,37 @@ Najdłuższa strefa przejazdu dla aut: H1 na pasie B, 200.3 px. Najgorszy czas o
   wszystko liczone dla tego samego `t` (pas czytamy pod `Pas.Zamek`). Jeśli auto zdążyło się
   zaktualizować już po odczycie `t`, bierzemy jego poprzedni odcinek ruchu.
 - **Regularność (R16):** wątek migawek śpi `Monitor.Wait` maks. 20 ms realnych, podzielone przez mnożnik.
-  Program ustawia timer systemu na 1 ms (`timeBeginPeriod`), a wątek migawek ma wyższy priorytet.
+  Migawka co 50 ms (regulamin: co najwyżej 250 ms). Program ustawia timer systemu na 1 ms
+  (`timeBeginPeriod`), wyłącza dławienie procesu przez Windows (`SetProcessInformation`),
+  a wątek migawek ma najwyższy priorytet.
+  Jeśli mimo to wątek migawek się spóźni (system na chwilę go wstrzyma), logger **przed każdym
+  zdarzeniem** (od dowolnego wątku) sprawdza, czy od ostatniej migawki minęło ponad 200 ms; jeśli tak,
+  najpierw dopisuje brakujące migawki co 50 ms (`Logger.DopiszZalegleMigawki`). Pozycje da się policzyć
+  dla czasu z przeszłości (pociąg: wzór, auto: historia 16 ostatnich kroków). Każda ma czas
+  >= ostatniego zdarzenia w pliku i <= czasu bieżącego zdarzenia (R00).
 
-## 10. Znalezione błędy współbieżności
+## 10. Test obciążeniowy (T9)
+
+`config_obciazenie.json`: 40 aut naraz, mnożnik x20, ziarno 20261208. Uruchomienie:
+`dotnet Przejazd.dll config_obciazenie.json` (Release), 660 s czasu rzeczywistego (ok. 3,7 h symulacji).
+
+| | wynik |
+|---|---|
+| samochody utworzone / wyjechały | 1080 / 1040 |
+| pociągi | 923 |
+| zdarzeń w logu | 219 494 |
+| walidator | **ZALICZONY (0 naruszeń)** |
+
+Log i wynik walidatora: `docs/test_obciazeniowy/` (log spakowany - plik 165 MB jest za duży dla GitHub).
+Dodatkowo 3 pełne przebiegi (15 aut, x20, ziarna 7, 11, 20261121, z autami awaryjnymi) - 0 naruszeń.
+
+## 11. Znalezione błędy współbieżności
 
 | # | Objaw | Przyczyna | Poprawka | Commit |
 |---|---|---|---|---|
 | 1 | przy x20 przerwy między SNAP ok. 300 ms (R16) | Windows budzi wątki co ok. 15.6 ms, przy x20 to ok. 310 ms symulacji | `timeBeginPeriod(1)` + wyższy priorytet wątku migawek | `8ee212c` |
 | 2 | rzadko prędkość auta w migawce > vmax (R02) | auto aktualizowało pozycję między odczytem czasu migawki a odczytem pasu - migawka widziała pozycję "z przyszłości" | migawka liczy pozycję z poprzedniego odcinka ruchu, gdy `t` jest sprzed ostatniej aktualizacji | `edc9d91` |
 | 3 | auto czekało przed W 106 s (R13) | auta A wjeżdżały do W, choć za W stała kolejka do zamkniętego H1 - utykały w W, druga strona czekała | wjazd do W tylko z miejscem za strefą (albo w kolumnie), seria max 2 | commit K3 |
+| 4 | WARN trwał w logu 2983-2999 ms zamiast >= 3000 ms (R06), tylko w teście obciążeniowym | sterownik mierzył czas fazy od chwili odczytu zegara, a do logu trafiał nieco późniejszy czas (logger sam czyta zegar) | początek fazy = dokładnie czas zapisany w logu (logger podaje go funkcji, która go zapamiętuje) | commit final |
+| 5 | test obciążeniowy: tysiące przerw między SNAP > 250 ms (R16) | Windows 11 ignoruje `timeBeginPeriod`, gdy okno nie jest na wierzchu (oszczędzanie energii); do tego 40 aut co 10 ms zajmowało procesor | `SetProcessInformation` wyłącza dławienie procesu; krok ruchu aut i pociągów 20 ms; rysowanie ok. 30 kl./s; wątek migawek z najwyższym priorytetem; migawki co 50 ms; auto pamięta 16 ostatnich kroków (R02); GC w trybie niskich opóźnień i wysoki priorytet procesu; logger przed każdym zdarzeniem dopisuje brakujące migawki (`Logger.DopiszZalegleMigawki`) | commit final |
+| 6 | przy jednym ziarnie mniej niż 10 aut na mapie przez > 3 s (R14) | generator czekał na wylosowanym wjeździe A, a tam stała kolejka przed zamkniętym V1 (linia zatrzymania 84 px od wjazdu); wjazd B był wolny | gdy wylosowany wjazd jest zajęty, generator bierze drugi; czeka tylko, gdy oba zajęte | commit final |

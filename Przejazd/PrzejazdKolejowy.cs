@@ -65,11 +65,17 @@ namespace Przejazd
 
         // WYJASNIENIE: zmiana stanu + XING do logu pod Zamek (kolejnosc zdarzen sie zgadza);
         //              PulseAll budzi auta czekajace przed przejazdem
+        //              Poczatek stanu (odKiedy) to DOKLADNIE czas zapisany w logu: logger podaje go
+        //              funkcji, ktora od razu go zapamietuje. Wtedy czas fazy w logu (R06) nigdy nie
+        //              wyjdzie krotszy niz ten, ktory odmierza sterownik
         void Zmien(string nowy, long t)
         {
             Stan = nowy;
-            odKiedy = t;
-            logger.Zapisz("XING", ",\"zone\":\"" + Nazwa + "\",\"state\":\"" + nowy + "\"");
+            logger.Zapisz("XING", tt =>
+            {
+                odKiedy = tt;
+                return ",\"zone\":\"" + Nazwa + "\",\"state\":\"" + nowy + "\"";
+            });
             Monitor.PulseAll(Zamek);
         }
 

@@ -84,22 +84,40 @@ namespace Przejazd
                 Pas pas = rnd.Next(2) == 0 ? Pasy["A"] : Pasy["B"];
                 int poziom = rnd.Next(1, 6);
 
-                // ZADANIE: F2 (nowe auto tylko gdy obszar wjazdu jest wolny)
-                // WYJASNIENIE: ostatnie auto na pasie musi odjechac co najmniej dlugosc + odstep od wjazdu
-                lock (pas.Zamek)
+                // ZADANIE: F2, R14 (nowe auto tylko gdy obszar wjazdu jest wolny)
+                // WYJASNIENIE: jesli wylosowany wjazd jest zajety (np. kolejka przed zamknietym V1 tuz przy
+                //              wjezdzie A), probuje drugi wjazd. Czekam (Monitor.Wait z limitem) dopiero,
+                //              gdy oba sa zajete - inaczej przy zamknietym przejezdzie aut na mapie robi sie
+                //              za malo (R14)
+                Pas inny = pas == Pasy["A"] ? Pasy["B"] : Pasy["A"];
+                while (true)
                 {
-                    while (true)
+                    if (Koniec) return;
+                    if (WjazdWolny(pas)) break;
+                    if (WjazdWolny(inny)) { pas = inny; break; }
+                    lock (zamek)
                     {
-                        if (Koniec) return;
-                        Samochod? ostatni = pas.Ostatni();
-                        if (ostatni == null || ostatni.S - ostatni.Dlugosc - Samochod.ODSTEP >= 0) break;
-                        Monitor.Wait(pas.Zamek);
+                        if (!koniec) Monitor.Wait(zamek, 50);
                     }
                 }
 
                 string id;
                 lock (zamek) { utworzone++; naMapie++; id = "C" + utworzone; }
                 var auto = new Samochod(id, pas, poziom, bramki[pas.Sciezka.Nazwa], zegar, logger, this, pauza);
+                lock (zamek)
+                {
+                    if (awaryjneDoDodania > 0)
+                    {
+                        awaryjneDoDodania--;
+                        auto.Awaryjne = true;
+                        lock (rndAwarie)
+                        {
+                            // punkt awarii: gdzies w srodku drogi, czas 5-15 s
+                            auto.PunktAwarii = rndAwarie.Next(1000, (int)pas.Sciezka.Dlugosc - 1000);
+                            auto.CzasAwarii = rndAwarie.Next(5000, 15001);
+                        }
+                    }
+                }
 
                 // WYJASNIENIE: najpierw log (bez zadnej blokady pasa - hierarchia: logger -> pas),
                 //              potem dopisuje auto do pasa. Wjazd dalej wolny, bo tylko generator dodaje auta
@@ -111,7 +129,7 @@ namespace Przejazd
                     auto.S = 0;
                     auto.TS = zegar.Teraz;
                     auto.Granica = ostatni == null ? double.MaxValue : ostatni.S - ostatni.Dlugosc - Samochod.ODSTEP;
-                    auto.S0 = auto.S; auto.TS0 = auto.TS; auto.G0 = auto.Granica;
+                    auto.Zapamietaj();
                     pas.Auta.Add(auto);
                 }
                 lock (zamek) { wszystkie.Add(auto); }
@@ -127,6 +145,20 @@ namespace Przejazd
                 if (koniec) return;
             }
             poKoncu();
+        }
+
+        int awaryjneDoDodania = 0;           // ile aut awaryjnych zamowiono przyciskiem
+
+        // ZADANIE: F9 (przycisk "Auto awaryjne": nowe auto, ktore samo zepsuje sie na drodze)
+        // WYJASNIENIE: tylko zapamietuje zamowienie; generator wpusci takie auto jako nastepne
+        //              (dalej przez Semafor i tylko na wolny wjazd - zadna regula nie jest lamana)
+        public void DodajAwaryjne()
+        {
+            lock (zamek)
+            {
+                awaryjneDoDodania++;
+                Monitor.PulseAll(zamek);
+            }
         }
 
         // ZADANIE: F9 (awaria: losowe auto poza strefami staje na 5-15 s)
@@ -155,6 +187,16 @@ namespace Przejazd
                 wybrany = auto;
             }
             logger.Zapisz("BREAKDOWN", ",\"id\":\"" + wybrany.Id + "\"");
+        }
+
+        // WYJASNIENIE: wjazd wolny = ostatnie auto na pasie odjechalo co najmniej dlugosc + odstep od wjazdu
+        bool WjazdWolny(Pas p)
+        {
+            lock (p.Zamek)
+            {
+                Samochod? ostatni = p.Ostatni();
+                return ostatni == null || ostatni.S - ostatni.Dlugosc - Samochod.ODSTEP >= 0;
+            }
         }
 
         // WYJASNIENIE: wola to samochod, ktory zjechal z mapy

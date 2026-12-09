@@ -1,0 +1,22 @@
+Walidator - mapa 7, zdarzeń: 219494, czas symulacji: 13174580 ms
+Samochody: utworzone 1080, wyjechały 1040; pociągi: 923
+------------------------------------------------------------------------
+[OK  ] R00 Log: znaczniki czasu niemalejące, poprawny JSON, wymagane pola
+[OK  ] R01 Samochody: brak kolizji (odstęp >= długość + MIN_GAP) na tym samym pasie
+[OK  ] R02 Samochody: brak cofania się, prędkość <= vmax
+[OK  ] R03 Przejazd: samochód wjeżdża tylko przy stanie OPEN
+[OK  ] R04 Przejazd: opuszczanie (CLOSING) tylko przy pustej strefie
+[OK  ] R05 Przejazd: pociąg wjeżdża tylko przy CLOSED i pustej strefie
+[OK  ] R06 Przejazd: poprawne przejścia automatu i minimalne czasy faz
+[OK  ] R07 Przejazd: brak zbędnie długiego zamknięcia (bez pociągu) > MAX_IDLE_CLOSED
+[OK  ] R08 Przejazd: samochód nie zatrzymuje się w strefie (dwell <= MAX_XING_DWELL)
+[OK  ] R09 Skrzyżowanie torów D: co najwyżej jeden pociąg naraz
+[OK  ] R10 Linia jednotorowa: brak pociągów w przeciwnych kierunkach naraz; brak nakładania
+[OK  ] R11 Pociąg: stała prędkość na całej mapie (brak hamowania/czekania)
+[OK  ] R12 Zwężenie W: jeden kierunek naraz, pojemność <= W_CAP
+[OK  ] R13 Zwężenie W: sprawiedliwość (W_BATCH) i brak zagłodzenia (W_MAX_WAIT)
+[OK  ] R14 Obciążenie: >= N_MIN_CARS samochodów jednocześnie (po rozgrzaniu)
+[OK  ] R15 Zakończenie: END, >= TARGET_EXITED samochodów wyjechało, bilans spawn/exit
+[OK  ] R16 Migawki SNAP: regularne (odstęp <= SNAP_MAX_DT)
+------------------------------------------------------------------------
+WYNIK: ZALICZONY (0 naruszeń)

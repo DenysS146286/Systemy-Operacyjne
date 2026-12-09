@@ -31,9 +31,16 @@ namespace Przejazd
         public double S = 0;                   // pozycja przodu przy ostatniej aktualizacji
         public long TS;                        // czas tej aktualizacji
         public double Granica;                 // dalej nie wolno: tyl poprzednika / linia zatrzymania
-        public double S0, G0;                  // poprzednia aktualizacja (dla migawki, patrz Pozycja)
-        public long TS0;
+        // WYJASNIENIE: kilka poprzednich aktualizacji (dla migawki, patrz Pozycja)
+        const int HISTORIA = 16;
+        double[] hS = new double[HISTORIA], hG = new double[HISTORIA];
+        long[] hTS = new long[HISTORIA];
+        int hIle = 0;
         public long AwariaDo = 0;              // do kiedy stoi z powodu awarii (F9)
+        public bool Awaryjne = false;          // auto awaryjne z przycisku: samo zepsuje sie na drodze
+        public double PunktAwarii = 0;         // gdzie (s) auto awaryjne sie zepsuje
+        public long CzasAwarii = 0;            // na ile ms
+        bool awariaZrobiona = false;
         public bool WStrefie => wStrefach.Count > 0;
 
         List<Bramka> bramki;                   // strefy na mojej drodze, po kolei
@@ -59,12 +66,22 @@ namespace Przejazd
         // WYJASNIENIE: od ostatniej aktualizacji auto jechalo z V, ale nie dalej niz Granica.
         //              Gdy migawka ma czas t sprzed ostatniej aktualizacji, licze z poprzedniej.
         //              Wolac pod pas.Zamek
+        //              Pod duzym obciazeniem auto moze zdazyc zrobic kilka krokow - dlatego pamietam
+        //              kilka ostatnich i biore ten, ktory zaczal sie nie pozniej niz t
         public double Pozycja(long t)
         {
-            if (t < TS)
-                return Odcinek(S0, TS0, G0, t);
+            if (t >= TS || hIle == 0)
+                return Odcinek(S, TS, Granica, t);
+            for (int k = 0; k < hIle; k++)                  // od najnowszego do najstarszego
+            {
+                int i = (hNowy - k + HISTORIA) % HISTORIA;
+                if (hTS[i] <= t || k == hIle - 1)
+                    return Odcinek(hS[i], hTS[i], hG[i], t);
+            }
             return Odcinek(S, TS, Granica, t);
         }
+
+        int hNowy = -1;
 
         double Odcinek(double s0, long ts, double granica, long t)
         {
@@ -74,9 +91,12 @@ namespace Przejazd
             return Math.Max(s0, s);
         }
 
-        void Zapamietaj()
+        // WYJASNIENIE: przed kazda zmiana zapisuje obecny stan do historii (kolo na 16 miejsc). Wolac pod pas.Zamek
+        public void Zapamietaj()
         {
-            S0 = S; TS0 = TS; G0 = Granica;
+            hNowy = (hNowy + 1) % HISTORIA;
+            hS[hNowy] = S; hTS[hNowy] = TS; hG[hNowy] = Granica;
+            if (hIle < HISTORIA) hIle++;
         }
 
         public void Uruchom()
@@ -92,7 +112,7 @@ namespace Przejazd
         //      sprawdzam, z ktorych stref juz zjechalem i czy stoje przed nastepna;
         //   2) BEZ blokady pasa zglaszam wyjazd ze stref i pytam o wjazd do nastepnej
         //      (hierarchia blokad: nigdy pas -> przejazd/zwezenie, bo przejazd loguje, a log czyta pasy);
-        //   3) krok ruchu Thread.Sleep(10).
+        //   3) krok ruchu Thread.Sleep(20).
         void Jedz()
         {
             bool wyjechal = false;
@@ -102,6 +122,7 @@ namespace Przejazd
                 var zjechane = new List<Bramka>();
                 Bramka? czekamNa = null;
                 bool naprawiony = false;
+                bool zepsuty = false;
                 bool stoje = false;
                 lock (pas.Zamek)
                 {
@@ -112,6 +133,16 @@ namespace Przejazd
                     if (nastepna < bramki.Count) granica = Math.Min(granica, bramki[nastepna].Stop);
                     Zapamietaj();
                     S = Odcinek(S, TS, Granica, t);
+                    // ZADANIE: F9 (auto awaryjne: samo staje na drodze, ale tylko poza strefami)
+                    // WYJASNIENIE: gdy dojade do swojego punktu awarii i nie jestem w zadnej strefie -
+                    //              psuje sie na CzasAwarii ms. Auta za mna stana w kolejce; na przejazd nikt
+                    //              nie wjedzie bez miejsca za strefa (F3), wiec nikt nie utknie na torach
+                    if (Awaryjne && !awariaZrobiona && S >= PunktAwarii && wStrefach.Count == 0 && AwariaDo == 0)
+                    {
+                        awariaZrobiona = true;
+                        AwariaDo = t + CzasAwarii;
+                        zepsuty = true;
+                    }
                     if (AwariaDo > 0)
                     {
                         if (t >= AwariaDo) { AwariaDo = 0; naprawiony = true; }
@@ -138,6 +169,7 @@ namespace Przejazd
                 }
 
                 foreach (Bramka b in zjechane) Wyjedz(b);
+                if (zepsuty) logger.Zapisz("BREAKDOWN", ",\"id\":\"" + Id + "\"");
                 if (naprawiony) logger.Zapisz("REPAIRED", ",\"id\":\"" + Id + "\"");
                 if (wyjechal) break;
 
@@ -163,7 +195,7 @@ namespace Przejazd
                     }
                     continue;
                 }
-                Thread.Sleep(10);  // krok ruchu (T4: max 20 ms)
+                Thread.Sleep(20);  // krok ruchu (T4: max 20 ms); rzadziej = mniej pracy dla procesora przy 40 autach
             }
             if (wyjechal)
             {

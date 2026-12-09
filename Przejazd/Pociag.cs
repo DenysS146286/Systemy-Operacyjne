@@ -58,7 +58,7 @@ namespace Przejazd
 
         // ZADANIE: F4, R09, R10 (ruch pociagu i zdarzenia ENTER/LEAVE dla stref)
         // WYJASNIENIE: co krok licze pozycje z zegara i sprawdzam, czy pociag zachodzi na strefe.
-        //              Weszedl - ENTER, wyszedl - LEAVE. Thread.Sleep(10) to tylko krok ruchu (T4: max 20 ms)
+        //              Weszedl - ENTER, wyszedl - LEAVE. Thread.Sleep(20) to tylko krok ruchu (T4: max 20 ms)
         void Jedz()
         {
             double[] widok = Tor.Strefy[Tor.Nazwa];
@@ -90,7 +90,7 @@ namespace Przejazd
                     logger.Zapisz("TRAIN_EXIT", ",\"id\":\"" + Id + "\"");
                     break;
                 }
-                Thread.Sleep(10);
+                Thread.Sleep(20);
             }
             dyspozytor.PociagWyjechal(this);
         }
