@@ -1,6 +1,6 @@
 # Dokument projektowy - Przejazd kolejowy 2.0, mapa 7
 
-Wersja dokumentu: v4 (final, wersja programu 1.0.0). Autor: Denys Sydoruk.
+Wersja dokumentu: v5 (wersja programu 1.1.0). Autor: Denys Sydoruk.
 
 ## 1. Mapa 7 i geometria
 
@@ -201,8 +201,15 @@ Najdłuższa strefa przejazdu dla aut: H1 na pasie B, 200.3 px. Najgorszy czas o
 - Generator: najwyżej 15 aut naraz (`Semafor`), nowe auto tylko gdy ostatnie auto na pasie odjechało
   od wjazdu co najmniej 150 + 20 px. Po wyjeździe 50 aut: `STOP_SPAWN`, czekanie aż mapa będzie pusta
   (także pociągi), `Join` wszystkich wątków, `END`.
-- **Awaria (F9):** przycisk "Awaria" psuje losowe auto poza strefami na 5-15 s. Przycisk "Auto awaryjne"
-  dodaje nowe auto (czarne), które samo zepsuje się w losowym miejscu drogi - też tylko poza strefami.
+- **Awaria (F9):** przycisk "Awaria" psuje losowe auto na 5-15 s. Kliknięcie myszką na auto czyni je
+  "szkodliwym" (czerwony neon) - psuje się w najbliższym bezpiecznym miejscu; przycisk "Auto awaryjne"
+  dodaje nowe takie auto. **Bezpieczne miejsce** (`BezpieczneNaAwarie`): auto nie jest w strefie, nie stoi
+  tuż przed linią zatrzymania (dostałoby zgodę na wjazd już zepsute) i nie stoi tuż za strefą
+  (zablokowałoby wyjazd z przejazdu albo z W). Zepsute auto nie prosi o wjazd do strefy.
+- **Semafor sprawiedliwy i niesprawiedliwy (T2):** `Semafor` (FIFO, bilety - kto pierwszy przyszedł,
+  ten pierwszy wchodzi) i `SemaforNiesprawiedliwy` (tylko licznik; `Pulse` budzi dowolny wątek,
+  a nowy wątek może "wepchnąć się" przed czekających - możliwe zagłodzenie). Wspólny interfejs
+  `ISemafor`, wybór w `config.json`. Domyślnie FIFO.
   Auta za nim stoją w kolejce; dzięki zasadzie "miejsce za strefą" nikt nie zostaje na torach ani w W.
 - **Brak zagłodzenia:** `Semafor` jest FIFO (bilety), więc nikt nie czeka w nieskończoność na miejsce;
   na pasie auto czeka tylko na poprzednika, który zawsze w końcu jedzie dalej albo wyjeżdża.
@@ -255,3 +262,4 @@ Dodatkowo 3 pełne przebiegi (15 aut, x20, ziarna 7, 11, 20261121, z autami awar
 | 4 | WARN trwał w logu 2983-2999 ms zamiast >= 3000 ms (R06), tylko w teście obciążeniowym | sterownik mierzył czas fazy od chwili odczytu zegara, a do logu trafiał nieco późniejszy czas (logger sam czyta zegar) | początek fazy = dokładnie czas zapisany w logu (logger podaje go funkcji, która go zapamiętuje) | commit final |
 | 5 | test obciążeniowy: tysiące przerw między SNAP > 250 ms (R16) | Windows 11 ignoruje `timeBeginPeriod`, gdy okno nie jest na wierzchu (oszczędzanie energii); do tego 40 aut co 10 ms zajmowało procesor | `SetProcessInformation` wyłącza dławienie procesu; krok ruchu aut i pociągów 20 ms; rysowanie ok. 30 kl./s; wątek migawek z najwyższym priorytetem; migawki co 50 ms; auto pamięta 16 ostatnich kroków (R02); GC w trybie niskich opóźnień i wysoki priorytet procesu; logger przed każdym zdarzeniem dopisuje brakujące migawki (`Logger.DopiszZalegleMigawki`) | commit final |
 | 6 | przy jednym ziarnie mniej niż 10 aut na mapie przez > 3 s (R14) | generator czekał na wylosowanym wjeździe A, a tam stała kolejka przed zamkniętym V1 (linia zatrzymania 84 px od wjazdu); wjazd B był wolny | gdy wylosowany wjazd jest zajęty, generator bierze drugi; czeka tylko, gdy oba zajęte | commit final |
+| 7 | auto stało na przejeździe V1 15,6 s (R08) | awaria trafiła auto czekające na linii zatrzymania; zgoda przyszła, gdy było już zepsute | awaria tylko w bezpiecznym miejscu, zepsute auto nie prosi o wjazd | commit 1.1.0 |

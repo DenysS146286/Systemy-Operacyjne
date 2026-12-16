@@ -8,7 +8,7 @@
         Title="Przejazd kolejowy 2.0" Height="700" Width="1000">
         <DockPanel>
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="5">
-            <TextBlock x:Name="Wersja" Text="v1.0.0" Margin="5"></TextBlock>
+            <TextBlock x:Name="Wersja" Text="v1.1.0" Margin="5"></TextBlock>
             <Button Content="Nakladka" Click="PrzelaczNaklad" Margin="5,0" Padding="8,2"/>
             <Button x:Name="PrzyciskPauza" Content="Pauza" Click="PrzelaczPauze" Margin="5,0" Padding="8,2"/>
             <Button Content="Awaria" Click="ZrobAwarie" Margin="5,0" Padding="8,2"/>
@@ -21,7 +21,10 @@
         </StackPanel>
 
         <Viewbox Stretch="Uniform">
-            <Canvas x:Name="Plansza" Width="4267" Height="3200">
+            <!-- ClipToBounds: pociag czekajacy poza mapa (tor jest dluzszy niz mapa) nie jest rysowany poza nia;
+                 klikniecie na mape: wybor auta, ktore sie zepsuje (F9) -->
+            <Canvas x:Name="Plansza" Width="4267" Height="3200" ClipToBounds="True"
+                    MouseLeftButtonDown="KliknietoMape" Background="Transparent">
                 <!--F1--><Image Source="mapa_7.png" Width="4267" Height="3200"/>
                 <Canvas x:Name="Pojazdy"/>
                 <Canvas x:Name="Naklad" Visibility="Collapsed"/>

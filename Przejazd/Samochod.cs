@@ -37,11 +37,37 @@ namespace Przejazd
         long[] hTS = new long[HISTORIA];
         int hIle = 0;
         public long AwariaDo = 0;              // do kiedy stoi z powodu awarii (F9)
-        public bool Awaryjne = false;          // auto awaryjne z przycisku: samo zepsuje sie na drodze
+        public bool Awaryjne = false;          // auto "szkodliwe": samo zepsuje sie na drodze (czerwony neon)
         public double PunktAwarii = 0;         // gdzie (s) auto awaryjne sie zepsuje
         public long CzasAwarii = 0;            // na ile ms
         bool awariaZrobiona = false;
+
+        // ZADANIE: F9 (wybrane myszka auto staje sie szkodliwe)
+        // WYJASNIENIE: auto zepsuje sie od razu, gdy bedzie poza strefami (PunktAwarii = obecna pozycja).
+        //              Zwraca false, gdy auto juz jest szkodliwe albo zepsute. Wolac pod pas.Zamek
+        public bool OznaczSzkodliwe(long czas)
+        {
+            if (Awaryjne || AwariaDo > 0) return false;
+            Awaryjne = true;
+            awariaZrobiona = false;
+            PunktAwarii = S;
+            CzasAwarii = czas;
+            return true;
+        }
         public bool WStrefie => wStrefach.Count > 0;
+
+        // ZADANIE: F9, R08, R13 (awaria nie moze uwiezic auta na przejezdzie ani zablokowac stref)
+        // WYJASNIENIE: bezpieczne miejsce na awarie: nie jestem w strefie, nie stoje tuz przed linia
+        //              zatrzymania (wtedy moglbym dostac zgode na wjazd juz zepsuty) i nie stoje tuz za
+        //              strefa (zablokowalbym wyjazd z przejazdu albo z W). Wolac pod pas.Zamek
+        public bool BezpieczneNaAwarie()
+        {
+            if (wStrefach.Count > 0) return false;
+            foreach (Bramka b in bramki)
+                if (S >= b.Stop - Dlugosc - ODSTEP && S - Dlugosc <= b.Koniec + 2 * (Dlugosc + ODSTEP))
+                    return false;
+            return true;
+        }
 
         List<Bramka> bramki;                   // strefy na mojej drodze, po kolei
         int nastepna = 0;                      // pierwsza strefa, na ktora jeszcze nie mam zgody
@@ -137,7 +163,7 @@ namespace Przejazd
                     // WYJASNIENIE: gdy dojade do swojego punktu awarii i nie jestem w zadnej strefie -
                     //              psuje sie na CzasAwarii ms. Auta za mna stana w kolejce; na przejazd nikt
                     //              nie wjedzie bez miejsca za strefa (F3), wiec nikt nie utknie na torach
-                    if (Awaryjne && !awariaZrobiona && S >= PunktAwarii && wStrefach.Count == 0 && AwariaDo == 0)
+                    if (Awaryjne && !awariaZrobiona && S >= PunktAwarii && BezpieczneNaAwarie() && AwariaDo == 0)
                     {
                         awariaZrobiona = true;
                         AwariaDo = t + CzasAwarii;
@@ -162,7 +188,7 @@ namespace Przejazd
                         Monitor.PulseAll(pas.Zamek);
                         wyjechal = true;
                     }
-                    else if (nastepna < bramki.Count && S >= bramki[nastepna].Stop - 0.01)
+                    else if (nastepna < bramki.Count && S >= bramki[nastepna].Stop - 0.01 && AwariaDo == 0)
                         czekamNa = bramki[nastepna];
                     else if (S >= Granica && AwariaDo == 0)
                         stoje = true;

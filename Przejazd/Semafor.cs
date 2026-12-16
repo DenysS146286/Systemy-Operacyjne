@@ -5,7 +5,7 @@ namespace Przejazd
     // ZADANIE: T2 (wlasny semafor zliczajacy, sprawiedliwy FIFO - SemaphoreSlim jest zakazany)
     // WYJASNIENIE: semafor to licznik wolnych miejsc. Czekaj() bierze miejsce, Zwolnij() oddaje.
     //              FIFO robimy biletami jak w kolejce u lekarza: kto pierwszy wzial bilet, ten pierwszy wchodzi
-    public class Semafor
+    public class Semafor : ISemafor
     {
         object zamek = new object();
         int wolne;

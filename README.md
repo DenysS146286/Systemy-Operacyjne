@@ -12,7 +12,8 @@ synchronizacja wyłącznie przez `lock` / `Monitor`, `Interlocked`, `Volatile` i
 1. Otworzyć `Project.slnx` w Visual Studio 2022 (lub nowszym), .NET 8.
 2. Uruchomić projekt `Przejazd` (F5 albo Ctrl+F5).
 3. Panel: Nakładka, Pauza, Awaria (psuje losowe auto), Auto awaryjne (nowe auto, które samo
-   zepsuje się na drodze), mnożnik x1-x20, liczniki.
+   zepsuje się na drodze), mnożnik x1-x20, liczniki. **Kliknięcie myszką na auto** czyni je
+   "szkodliwym": świeci czerwonym neonem i psuje się w najbliższym bezpiecznym miejscu.
    Ustawienia w `Przejazd/config.json` (ziarno, liczba aut 10-40, cel, mnożnik startowy).
    Symulacja kończy się sama po wyjeździe `cel` samochodów (w tytule okna: "symulacja zakonczona").
    Inny plik konfiguracji można podać w linii poleceń, np. test obciążeniowy:
@@ -34,6 +35,7 @@ synchronizacja wyłącznie przez `lock` / `Monitor`, `Interlocked`, `Volatile` i
 | `Przejazd/Pociag.cs` | wątek pociągu, pozycja liczona z czasu symulacji (F4, T6) |
 | `Przejazd/Dyspozytor.cs` | wątek dyspozytora: tworzy pociągi i decyduje o wjeździe (F4, F6, F7) |
 | `Przejazd/Semafor.cs` | własny semafor zliczający, sprawiedliwy FIFO (bilety) (T2) |
+| `Przejazd/SemaforNiesprawiedliwy.cs`, `Przejazd/ISemafor.cs` | semafor niesprawiedliwy i wspólny interfejs; wybór w `config.json` (T2) |
 | `Przejazd/Pas.cs` | pas ruchu A albo B: lista samochodów w kolejności, własny monitor (T5) |
 | `Przejazd/Samochod.cs` | wątek samochodu: jazda za poprzednikiem bez kolizji (F2) |
 | `Przejazd/Generator.cs` | wątek generatora samochodów, awarie, koniec po 50 wyjazdach (F2, F9, F12) |
@@ -59,7 +61,7 @@ oraz zapisuje log zdarzeń, który można sprawdzić walidatorem.
 sygnalizacją ani ruchem pojazdów. Nie jest to system czasu rzeczywistego i nie ma żadnych
 certyfikatów bezpieczeństwa.
 
-**Znane ograniczenia (stan na wersję 1.0.0):**
+**Znane ograniczenia (stan na wersję 1.1.0):**
 - w zwężeniu W z jednego kierunku przejeżdżają najwyżej 2 auta z rzędu, gdy druga strona czeka
   (regulamin pozwala na 5) - kosztem przepustowości, żeby nikt nie czekał dłużej niż 90 s;
 - na jednej linii kolejowej jest jednocześnie najwyżej jeden pociąg (prostsze, ale zmniejsza ruch);
@@ -76,7 +78,8 @@ Przy projekcie korzystałem z asystenta AI (Claude). AI:
 - pomagało rozplanować projekt na etapy i tłumaczyło pojęcia (monitor, producent-konsument,
   warunki Coffmana, zegar symulacji);
 - wygenerowało kod klas `Pociag`, `Dyspozytor`, `Migawki`, `Semafor`, `Pas`, `Samochod`, `Generator`,
-  `PrzejazdKolejowy`, `Zwezenie`, `ZdarzeniePauzy`, `Konfiguracja` oraz skrypt `narzedzia/buduj_mape.py`,
+  `PrzejazdKolejowy`, `Zwezenie`, `ZdarzeniePauzy`, `Konfiguracja`, `SemaforNiesprawiedliwy`
+  oraz skrypt `narzedzia/buduj_mape.py`,
   który zmierzył geometrię mapy 7 (`mapa.json`);
 - pomagało szukać błędów (np. przerwy między migawkami przy x20).
 

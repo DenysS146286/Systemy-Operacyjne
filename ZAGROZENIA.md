@@ -19,7 +19,8 @@ Dla każdego zagrożenia: przyczyna współbieżnościowa, zabezpieczenie w kodz
 | 13 | Niespójna migawka (auta "na sobie") | odczyt pozycji z różnych chwil | `Migawki.PolaSnap`, `Samochod.Pozycja` - wszystkie pozycje dla tego samego `t` | R01, R16 |
 | 14 | Przerwy w migawkach przy x20 | system budzi wątki co ok. 15,6 ms | `timeBeginPeriod(1)`, wyższy priorytet wątku migawek | R16 |
 | 15 | Program nie kończy się po zamknięciu okna | wątek czeka w nieskończoność | każda klasa ma `Zakoncz()` z flagą końca, `PulseAll` i `Join` | brak reguły - **ryzyko rezydualne**, sprawdzone ręcznie (zamknięcie < 0,3 s) |
-| 17 | Auto awaryjne psuje się na przejeździe albo w W | punkt awarii losowany, auto mogło akurat być w strefie | `Samochod.Jedz` - auto awaryjne psuje się dopiero, gdy nie jest w żadnej strefie | R08, R13 |
+| 17 | Auto awaryjne / szkodliwe psuje się na przejeździe, w W, tuż przed linią zatrzymania albo tuż za strefą | awaria w chwili, gdy auto czeka na zgodę albo blokuje wyjazd ze strefy | `Samochod.BezpieczneNaAwarie` - awaria tylko w bezpiecznym miejscu; zepsute auto nie prosi o wjazd | R08, R13 |
+| 18 | Zagłodzenie przy semaforze niesprawiedliwym | brak kolejki FIFO - nowy wątek może wyprzedzić czekających | domyślnie `Semafor` FIFO; niesprawiedliwy tylko do porównania (config) | brak reguły - **ryzyko rezydualne** przy `"semafor": "niesprawiedliwy"` (u nas czeka tylko jeden wątek - generator) |
 | 16 | Awaria blokuje przejazd | auto psuje się w strefie przejazdu | `Generator.Awaria` - awaria tylko auta poza strefami; zasada z pkt 3 | R08 |
 
 ## Ryzyka rezydualne

@@ -9,7 +9,7 @@ Szukanie w VS: Ctrl+Shift+F i wpisać np. `T7`.
 | F3 | nie wjeżdżaj, jeśli nie zjedziesz | `PrzejazdKolejowy.SprobujWjechac`, `Samochod.Wjedz` |
 | F5 | automat przejazdu, światła, szlabany | `PrzejazdKolejowy.Steruj`, `MainWindow.RysujPrzejazdy` |
 | F8 | zwężenie W | `Zwezenie.Wjedz`, `Zwezenie.Wyjedz` |
-| F9 | awaria i auto awaryjne | `Generator.Awaria`, `Generator.DodajAwaryjne`, `Samochod.Jedz` (AwariaDo, Awaryjne) |
+| F9 | awaria, auto awaryjne, wybór auta myszką (neon) | `Generator.UczynSzkodliwym`, `Samochod.BezpieczneNaAwarie`, `MainWindow.KliknietoMape` |
 | F11 | konfiguracja JSON | `Konfiguracja`, `config.json` |
 | F4 | pociągi, stała prędkość, czekają tylko przed semaforem | `Pociag`, `Dyspozytor.Pracuj` |
 | F6 | w D najwyżej jeden pociąg | `Dyspozytor.KolizjaWD`, `OknoD` |
@@ -17,7 +17,7 @@ Szukanie w VS: Ctrl+Shift+F i wpisać np. `T7`.
 | F10 | panel: nakładka, pauza, mnożnik, liczniki | `MainWindow.PrzelaczNaklad`, `PrzelaczPauze`, `ZmienMnoznik`, `RysujLiczniki` |
 | F12 | koniec: Join wszystkich wątków, END | `MainWindow.PrzyZamknieciu`, `*.Zakoncz()` |
 | T1 | każdy pociąg osobny nazwany wątek + logger, dyspozytor | `Pociag.Uruchom`, `Logger`, `Dyspozytor` |
-| T2 | własny bufor ograniczony i semafor FIFO | `BuforOgraniczony`, `Semafor` |
+| T2 | własny bufor ograniczony, semafor FIFO i niesprawiedliwy | `BuforOgraniczony`, `Semafor`, `SemaforNiesprawiedliwy`, `ISemafor` |
 | T4 | brak aktywnego czekania, tylko `Monitor.Wait` | `BuforOgraniczony`, `Dyspozytor`, `Migawki` |
 | T5 | osobne blokady, hierarchia | `docs/dokument_projektowy.md` rozdz. 4 |
 | T6 | zegar z pauzą i mnożnikiem, pozycja pociągu z czasu | `ZegarSymulacji`, `Pociag.Przod` |
@@ -60,5 +60,8 @@ Szukanie w VS: Ctrl+Shift+F i wpisać np. `T7`.
 - **Jak nie ma zakleszczenia?** Stała kolejność blokad (rozdz. 4 dokumentu) - nie ma czekania cyklicznego.
 - **Monitor a semafor?** Monitor = blokada + czekanie na warunek (`Wait/Pulse`). Semafor = licznik
   pozwoleń. Nasz `Semafor` jest zbudowany na monitorze: licznik `wolne` + bilety FIFO.
+- **Semafor sprawiedliwy a niesprawiedliwy?** Sprawiedliwy (FIFO): wchodzi ten, kto czeka najdłużej
+  (bilety). Niesprawiedliwy: miejsce bierze ten, kto pierwszy złapie blokadę - może to być wątek,
+  który dopiero przyszedł; `Pulse` budzi dowolny wątek. Prostszy i szybszy, ale możliwe zagłodzenie.
 - **Dlaczego semafor jest sprawiedliwy?** Każdy dostaje bilet z rosnącym numerem i wchodzi dopiero,
   gdy obsługiwany jest jego numer - jak kolejka u lekarza, nikt nie wepchnie się przed innych.

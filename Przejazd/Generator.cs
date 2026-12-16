@@ -13,7 +13,7 @@ namespace Przejazd
 
         public Dictionary<string, Pas> Pasy = new Dictionary<string, Pas>();
         Dictionary<string, List<Bramka>> bramki = new Dictionary<string, List<Bramka>>();
-        Semafor miejsca;
+        ISemafor miejsca;                    // sprawiedliwy (FIFO) albo niesprawiedliwy - z config.json
         ZdarzeniePauzy pauza;
         object zamek = new object();         // chroni liczniki i flage koniec
         bool koniec = false;
@@ -33,7 +33,9 @@ namespace Przejazd
         {
             this.zegar = zegar; this.logger = logger; this.poKoncu = poKoncu; this.pauza = pauza;
             MAKS_AUT = konf.maksAut; CEL = konf.cel;
-            miejsca = new Semafor(MAKS_AUT);
+            // ZADANIE: T2 (wybor semafora w konfiguracji)
+            if (konf.semafor == "niesprawiedliwy") miejsca = new SemaforNiesprawiedliwy(MAKS_AUT);
+            else miejsca = new Semafor(MAKS_AUT);
             rnd = new Random(konf.ziarno);
             rndAwarie = new Random(konf.ziarno + 1);
             foreach (string k in new[] { "A", "B" })
@@ -149,6 +151,29 @@ namespace Przejazd
 
         int awaryjneDoDodania = 0;           // ile aut awaryjnych zamowiono przyciskiem
 
+        // ZADANIE: F9 (prowadzacy wybiera myszka auto, ktore sie zepsuje)
+        // WYJASNIENIE: szukam auta o tym id na obu pasach; pod blokada jego pasa oznaczam je jako szkodliwe.
+        //              Samo auto w swoim watku zepsuje sie, gdy bedzie poza strefami (F3 dalej dziala)
+        public void UczynSzkodliwym(string id)
+        {
+            long czas;
+            lock (rndAwarie) { czas = rndAwarie.Next(5000, 15001); }
+            foreach (Pas p in Pasy.Values)
+            {
+                lock (p.Zamek)
+                {
+                    foreach (Samochod s in p.Auta)
+                    {
+                        if (s.Id == id)
+                        {
+                            s.OznaczSzkodliwe(czas);
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+
         // ZADANIE: F9 (przycisk "Auto awaryjne": nowe auto, ktore samo zepsuje sie na drodze)
         // WYJASNIENIE: tylko zapamietuje zamowienie; generator wpusci takie auto jako nastepne
         //              (dalej przez Semafor i tylko na wolny wjazd - zadna regula nie jest lamana)
@@ -175,13 +200,13 @@ namespace Przejazd
                 foreach (Pas p in Pasy.Values)
                     lock (p.Zamek)
                         foreach (Samochod s in p.Auta)
-                            if (!s.WStrefie && s.AwariaDo == 0) kandydaci.Add((p, s));
+                            if (s.BezpieczneNaAwarie() && s.AwariaDo == 0) kandydaci.Add((p, s));
                 if (kandydaci.Count == 0) return;
                 var (pas, auto) = kandydaci[rndAwarie.Next(kandydaci.Count)];
                 ile = rndAwarie.Next(5000, 15001);
                 lock (pas.Zamek)
                 {
-                    if (auto.WStrefie || auto.AwariaDo != 0) return;
+                    if (!auto.BezpieczneNaAwarie() || auto.AwariaDo != 0) return;
                     auto.AwariaDo = zegar.Teraz + ile;
                 }
                 wybrany = auto;

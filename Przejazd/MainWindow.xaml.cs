@@ -17,7 +17,7 @@ namespace Przejazd
         Generator generator;
         object stanKonca = new object();   // chroni flage zakonczone (END zapisujemy dokladnie raz)
         bool zakonczone = false;
-        const string WERSJA = "1.0.0";
+        const string WERSJA = "1.1.0";
         Konfiguracja konf;
         ZdarzeniePauzy pauza = new ZdarzeniePauzy();
         Dictionary<string, PrzejazdKolejowy> przejazdy = new Dictionary<string, PrzejazdKolejowy>();
@@ -179,8 +179,19 @@ namespace Przejazd
                     foreach (Samochod s in pas.Auta)
                     {
                         double przod = s.Pozycja(t);
-                        // auto awaryjne: czarne; zepsute auto miga na pomaranczowo
-                        Brush kolor = s.Awaryjne ? Brushes.Black : kolorAuta[s.Poziom];
+                        // ZADANIE: F9 (auto szkodliwe wyroznione czerwonym neonem)
+                        // WYJASNIENIE: pod autem gruba czerwona linia z rozmytym czerwonym "swieceniem"
+                        if (s.Awaryjne)
+                        {
+                            var neon = Linia(pas.Sciezka, przod - s.Dlugosc - 25, przod + 25, Brushes.Red, 150);
+                            neon.Effect = new System.Windows.Media.Effects.DropShadowEffect
+                            {
+                                Color = Colors.Red, BlurRadius = 80, ShadowDepth = 0, Opacity = 1
+                            };
+                            Pojazdy.Children.Add(neon);
+                        }
+                        // zepsute auto miga na pomaranczowo
+                        Brush kolor = kolorAuta[s.Poziom];
                         if (s.AwariaDo > 0 && (t / 250) % 2 == 0) kolor = Brushes.Orange;
                         Pojazdy.Children.Add(Linia(pas.Sciezka, przod - s.Dlugosc, przod, kolor, 80));
                     }
@@ -283,6 +294,34 @@ namespace Przejazd
         {
             var w = new Thread(generator.Awaria);
             w.Name = "Awaria";
+            w.Start();
+        }
+
+        // ZADANIE: F9 (wybor auta myszka)
+        // WYJASNIENIE: szukam auta najblizej miejsca klikniecia (srodek auta, do 150 px).
+        //              Samo oznaczenie robi krotki osobny watek - watek UI tylko rysuje (F1)
+        void KliknietoMape(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            Point p = e.GetPosition(Plansza);
+            long t = zegar.Teraz;
+            string? najblizsze = null;
+            double najmniej = 150;
+            foreach (Pas pas in generator.Pasy.Values)
+            {
+                lock (pas.Zamek)
+                {
+                    foreach (Samochod s in pas.Auta)
+                    {
+                        var (x, y) = pas.Sciezka.Punkt(s.Pozycja(t) - s.Dlugosc / 2);
+                        double d = Math.Sqrt((x - p.X) * (x - p.X) + (y - p.Y) * (y - p.Y));
+                        if (d < najmniej) { najmniej = d; najblizsze = s.Id; }
+                    }
+                }
+            }
+            if (najblizsze == null) return;
+            string id = najblizsze;
+            var w = new Thread(() => generator.UczynSzkodliwym(id));
+            w.Name = "Szkodliwe";
             w.Start();
         }
 

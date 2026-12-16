@@ -12,6 +12,7 @@ namespace Przejazd
         public int maksAut { get; set; } = 15;   // ile aut naraz (min. 10, max. 40)
         public int cel { get; set; } = 50;       // po tylu wyjazdach koniec
         public double mnoznik { get; set; } = 1;
+        public string semafor { get; set; } = "fifo";   // "fifo" (sprawiedliwy) albo "niesprawiedliwy"
 
         public static Konfiguracja Wczytaj(string plik)
         {

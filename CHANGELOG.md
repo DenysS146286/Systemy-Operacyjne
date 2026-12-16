@@ -2,6 +2,23 @@
 
 Wersje według SemVer. Numer wersji jest widoczny w oknie programu i w zdarzeniu `CONFIG` (pole `version`).
 
+## [1.1.0] - 2026-12-16
+
+Uwagi prowadzącego po pierwszej prezentacji.
+
+### Dodane
+- wybór auta myszką: kliknięte auto staje się "szkodliwe" - świeci czerwonym neonem i psuje się
+  na 5-15 s w najbliższym bezpiecznym miejscu (F9); przycisk "Auto awaryjne" też daje taki neon;
+- `SemaforNiesprawiedliwy` (bez kolejki FIFO, `Pulse` budzi dowolny wątek) obok sprawiedliwego `Semafor`;
+  wspólny interfejs `ISemafor`, wybór w `config.json` (`"semafor": "fifo"` / `"niesprawiedliwy"`) (T2).
+
+### Poprawione
+- pociągi czekające przed semaforem były rysowane poza mapą (tor jest dłuższy niż mapa) -
+  rysowanie jest teraz przycięte do mapy (`ClipToBounds`);
+- awaria (przycisk i auto szkodliwe) mogła trafić auto stojące na linii zatrzymania: dostawało zgodę
+  na wjazd już zepsute i stało na przejeździe (R08). Awaria tylko w bezpiecznym miejscu
+  (`Samochod.BezpieczneNaAwarie`), zepsute auto nie prosi o wjazd.
+
 ## [1.0.0] - 2026-12-09 (tag final)
 
 ### Dodane
