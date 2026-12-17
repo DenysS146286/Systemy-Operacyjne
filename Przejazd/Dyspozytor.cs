@@ -62,7 +62,8 @@ namespace Przejazd
                     CzekaNaSemaforze = 1;
                     while (!koniec && !stopNowych && LiniaZajeta(linia))
                         Monitor.Wait(Zamek, 20);
-                    if (koniec || stopNowych) return;
+                    // WYJASNIENIE: koniec symulacji - pociag nie wjedzie, wiec zeruje licznik w panelu
+                    if (koniec || stopNowych) { CzekaNaSemaforze = 0; return; }
                 }
 
                 // ZADANIE: F3, F5, F6 (przewidywanie: kiedy wpuscic pociag)
@@ -89,6 +90,7 @@ namespace Przejazd
                 if (!CzekajDo(tA))
                 {
                     przejazd.Anuluj();
+                    lock (Zamek) { CzekaNaSemaforze = 0; }
                     return;
                 }
                 lock (Zamek)
